@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&display=swap">
 <style>
 html,body{margin:0;height:100%;height:100dvh;background:#05070d;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;left:0;top:0;right:0;bottom:0}
 body{display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif}
 canvas{width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);height:min(56.25vw,100vh);height:min(56.25vw,100dvh);background:#05070d;display:block;cursor:default;outline:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 </style>
@@ -2525,6 +2526,7 @@ const G = { state: 'title', t: 0, level: 1, prevState: 'menu', lastInput: TOUCH 
 let NOSAVE = false, FPS = 0;
 function setState(s) { G.state = s; UI.focus = 0; if (typeof PLATE !== 'undefined') PLATE.edit = false; if (typeof NAME !== 'undefined') NAME.edit = false; UI.prev = []; if (s !== 'race') { if (AU.ctx) { AU.stopEngine(); AU.playSong('menu'); AU.startMusic(); } } }
 window.addEventListener('keydown', (e) => {
+  if ((e.key === 'f' || e.key === 'F') && !NAME.edit && document.activeElement !== TI && G.state !== 'race' && !TOUCH && fsCan()) fsToggle();
   if (TI && e.target === TI) return; // Handy-Tastatur im Textfeld
   if (e.key !== 'Unidentified') G.lastInput = 'key';
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
@@ -2584,6 +2586,30 @@ function touchEnd(e) {
 let fsDesk = false; const STANDALONE = (() => { try { return window.top === window.self; } catch (er) { return false; } })();
 function deskFullscreen() { if (fsDesk || TOUCH || !STANDALONE || document.fullscreenElement) return; fsDesk = true; try { const f = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (f) f.catch(() => { }); } catch (er) { } }
 cv.addEventListener('mouseup', deskFullscreen);
+// Layout nach Rueckkehr in den Browser / Drehen neu berechnen (iOS verschiebt sonst das Bild)
+function fitCanvas() {
+  const vv = window.visualViewport, w = vv ? vv.width : window.innerWidth, h = vv ? vv.height : window.innerHeight;
+  const cw = Math.min(w, h * 16 / 9), ch = cw * 9 / 16;
+  document.body.style.height = h + 'px'; cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+}
+function refit() { fitCanvas(); setTimeout(fitCanvas, 120); setTimeout(fitCanvas, 500); }
+window.addEventListener('resize', refit); window.addEventListener('orientationchange', refit); window.addEventListener('pageshow', refit); window.addEventListener('focus', refit);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refit(); });
+document.addEventListener('fullscreenchange', refit);
+if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0)); }
+fitCanvas();
+// Vollbild-Knopf
+const FS = { hint: false };
+function fsCan() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); }
+function fsIsApp() { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches); }
+function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function fsToggle() {
+  if (fsActive()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const d = document.documentElement, f = d.requestFullscreen ? d.requestFullscreen() : d.webkitRequestFullscreen && d.webkitRequestFullscreen();
+  const lock = () => { try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (l) l.catch(() => { }); } catch (er) { } };
+  if (f && f.then) f.then(lock, () => { FS.hint = true; }); else if (!fsCan()) FS.hint = true;
+}
 cv.addEventListener('pointerup', touchEnd); cv.addEventListener('pointercancel', touchEnd); cv.addEventListener('lostpointercapture', touchEnd);
 if (TOUCH) {
   for (const n of ['touchstart', 'touchend']) cv.addEventListener(n, (e) => e.preventDefault(), { passive: false });
@@ -2842,6 +2868,17 @@ function screenTitle() {
 function screenMenu() {
   drawDemo(getTrack(DEMO_L), 0.5);
   const g = ctx.createLinearGradient(0, 0, 640, 0); g.addColorStop(0, 'rgba(2,5,12,.85)'); g.addColorStop(1, 'rgba(2,5,12,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 700, H);
+  if (FS.hint) { // iPhone: kein echtes Vollbild im Browser
+    ctx.fillStyle = 'rgba(2,5,12,.88)'; ctx.fillRect(0, 0, W, H);
+    txt('VOLLBILD AUF DEM IPHONE', W / 2, 200, 34, CY, 'center', { glow: CY, gb: 12 });
+    txt('Safari erlaubt Webseiten kein echtes Vollbild. So geht es trotzdem:', W / 2, 262, 20, '#dfe9ff', 'center', { weight: '400' });
+    txt('1.  Spiel in Safari öffnen (eigene Seite, nicht in der Claude-App)', W / 2, 322, 20, '#fff', 'center', { weight: '400' });
+    txt('2.  Unten auf „Teilen“ tippen (Quadrat mit Pfeil)', W / 2, 362, 20, '#fff', 'center', { weight: '400' });
+    txt('3.  „Zum Home-Bildschirm“ wählen', W / 2, 402, 20, '#fff', 'center', { weight: '400' });
+    txt('4.  Spiel über das neue Symbol starten: ohne Adress- und Tableiste', W / 2, 442, 20, '#fff', 'center', { weight: '400' });
+    if (button('OK', W / 2 - 120, 500, 240, 56, { size: 28 }) || UI.back) { FS.hint = false; UI.back = false; }
+    return;
+  }
   nameBar(14); moneyBar(NAME.edit ? 96 : 74);
   fancy('NITRO NACHT', 70, 150, 46, 'left', { ls: 8 });
   txt('STREET RACING 2080', 72, 184, 14, CY, 'left', { d: true, weight: '400', ls: 8 });
@@ -2854,7 +2891,8 @@ function screenMenu() {
   if (button('GARAGE', bx, 410, bw, 54, { size: 30 })) { GR.car = SAVE.sel; setState('garage'); }
   if (button('BESTZEITEN', bx, 474, bw, 54, { size: 30 })) openHS('view');
   if (button('OPTIONEN', bx, 538, bw, 54, { size: 30 })) { OPT.confirm = false; setState('options'); }
-  txt('100 LEVEL  ·  ALLE 10 LEVEL EIN BOSS', bx + 4, 628, 12, 'rgba(210,235,255,.65)', 'left', { d: true, weight: '400', ls: 3 });
+  if (!fsIsApp() && button(fsActive() ? 'VOLLBILD BEENDEN' : '⛶  VOLLBILD', bx, 602, bw, 44, { size: 22 })) { if (fsCan() && !(TOUCH && /iPhone|iPod/.test(navigator.userAgent))) fsToggle(); else FS.hint = true; }
+  txt('100 LEVEL  ·  ALLE 10 LEVEL EIN BOSS', bx + 4, 668, 12, 'rgba(210,235,255,.65)', 'left', { d: true, weight: '400', ls: 3 });
   drawMenuCar(W - 330, H - 30, 440, G.t);
   if (UI.back && !NAME.edit) setState('title');
 }
