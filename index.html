@@ -1633,8 +1633,9 @@ function updateRace(dt) {
   if (R.rtype === 'A' && R.go && R.state === 'run') checkElim();
   const order = R.cars.filter(c => !c.out).sort((a, b) => a.finished && b.finished ? a.ft - b.ft : a.finished ? -1 : b.finished ? 1 : b.dist - a.dist);
   order.forEach((c, i) => c.place = i + 1);
-  if (P.place < R.lastPlace && R.go && R.t - R.lastOp > 1.2 && !P.finished && !P.out) { R.popup('ÜBERHOLT!', '#b6ff3d'); R.lastOp = R.t; AU.beep(1100, 0.12); }
-  R.lastPlace = P.place;
+  // Positionswechsel nur als Ton: hoch = selbst ueberholt, tief = ueberholt worden (Startgedraenge der ersten 3 s ausgenommen)
+  if (!R.go || R.time < 3 || P.finished || P.out) R.lastPlace = P.place;
+  else if (P.place !== R.lastPlace && R.t - R.lastOp > 0.7) { AU.pass(P.place < R.lastPlace); R.lastPlace = P.place; R.lastOp = R.t; }
   if (R.mode === 'Z') {
     const lt = R.time - R.lapStart; R.delta = null;
     if (R.gd && R.go && !P.finished) { const gt = ghostTimeAt(R.gd, P.dist - (P.lap - 1) * len); if (gt != null) R.delta = lt - gt; }
@@ -2427,6 +2428,18 @@ const AU = {
     const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = C.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.28 * v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 0.25); this.tone(85, 0.16, 'sine', 0.22 * v);
+  },
+  // Ueberholen: Windzug plus zwei Toene, steigend (selbst ueberholt) oder fallend (ueberholt worden)
+  pass(up) {
+    if (!this.ctx) return; const C = this.ctx, t = C.currentTime, s = C.createBufferSource(), f = C.createBiquadFilter(), w = C.createGain(); s.buffer = this.noiseBuf;
+    f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(up ? 500 : 1500, t); f.frequency.exponentialRampToValueAtTime(up ? 1700 : 350, t + 0.28);
+    w.gain.setValueAtTime(0.0001, t); w.gain.linearRampToValueAtTime(0.22, t + 0.1); w.gain.exponentialRampToValueAtTime(0.0008, t + 0.34);
+    s.connect(f); f.connect(w); w.connect(this.master); s.start(t); s.stop(t + 0.36);
+    for (const [fr, dt] of up ? [[659.25, 0], [987.77, 0.09]] : [[392, 0], [293.66, 0.11]]) {
+      const o = C.createOscillator(), g = C.createGain(), a = t + 0.03 + dt; o.type = 'triangle'; o.frequency.value = fr;
+      g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(up ? 0.19 : 0.23, a + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, a + 0.24);
+      o.connect(g); g.connect(this.master); o.start(a); o.stop(a + 0.26);
+    }
   },
   click() { this.tone(1400, 0.05, 'sine', 0.07); },
   crash() { if (!this.ctx) return; const C = this.ctx, s = C.createBufferSource(); s.buffer = this.noiseBuf; const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; const g = C.createGain(); g.gain.setValueAtTime(0.5, C.currentTime); g.gain.exponentialRampToValueAtTime(0.001, C.currentTime + 0.5); s.connect(f); f.connect(g); g.connect(this.master); s.start(); s.stop(C.currentTime + 0.55); this.tone(70, 0.3, 'sawtooth', 0.3); },
