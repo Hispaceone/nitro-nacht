@@ -965,9 +965,9 @@ function ghostTint(img) {
 function ghostImage(c) { const v = c.vx < -0.25 ? 'L' : c.vx > 0.25 ? 'R' : 'C'; return ghostTint(carImg(c.model, c.color, v, false)); }
 function carImage(c) {
   if (c.kind === 'traffic') return trafficImg(c.type, c.color, false);
-  const v = c.vx < -0.25 ? 'L' : c.vx > 0.25 ? 'R' : 'C';
-  return carImg(c.model, c.color, v, c.braking);
+  return carImg(c.model, c.color, botVar(c), c.braking);
 }
+function botVar(c) { return c.vx < -0.25 ? 'L' : c.vx > 0.25 ? 'R' : 'C'; }
 function renderScene(S) {
   const tr = S.track, segs = tr.segs, N = tr.N, len = tr.len, th = S.th, camD = S.camD;
   renderBackground(S);
@@ -1038,6 +1038,7 @@ function renderScene(S) {
       if (c.kind === 'ghost') { const rr = drawSprite(ghostImage(c), CARSW, seg, c.x, pct, seg.clip, camD, al * (0.45 + 0.07 * Math.sin(NOWS * 29 + seg.index))); if (rr && !(seg.clip && rr.dy + rr.dh - seg.clip > rr.dh * 0.3)) { const a2 = clamp(al * 1.4, 0, 1), fs = clamp(rr.dw * 0.085, 13, 22); if (a2 > 0.12) placeTag(ctx, rr.dx + rr.dw / 2, rr.dy - rr.dh * 0.15, fs, CY, 'GEIST', a2 * 0.85); } continue; }
       const rr = drawSprite(carImage(c), c.kind === 'traffic' ? TRAFW[c.type] : CARSW, seg, c.x, pct, seg.clip, camD, al);
       if (R && S === SC) { c._rr = rr; c._rf = RFRAME; }
+      if (rr && c.flK > 0.02 && c.kind === 'car' && !(seg.clip && rr.dy + rr.dh * 0.87 > seg.clip)) nitroFlame(c.model, botVar(c), rr.dx + rr.dw / 2, rr.dy + rr.dh, rr.dw / 320, c.flK, al);
       if (rr && c.smoke) drawBotSmoke(rr, al);
       if (rr && c.kind === 'car' && R) drawPlaceTag(c, rr, al, seg.clip);
     }
@@ -1064,23 +1065,25 @@ function drawPlayerCar(P, boostK, t) {
   const cx = W / 2, by = H - 8 + bounce;
   P._rr = { dx: cx - dw / 2, dy: by - dh, dw, dh }; P._rf = RFRAME;
   ctx.drawImage(img, cx - dw / 2, by - dh, dw, dh);
-  // Nitro: Flamme sitzt genau auf den Duesen aus drawCarRear (28 px ueber der Bildunterkante) und liegt vor dem Heck
-  if (boostK > 0.02) {
-    const m = CARSPEC[P.model], sc = dw / 320, lean = v === 'L' ? -1.3 : v === 'R' ? 1.3 : 0;
-    const exs = m.ex === 1 ? [-m.bw + 24] : m.ex === 2 ? [-m.bw + 22, m.bw - 22] : [-m.bw + 22, -m.bw + 44, m.bw - 44, m.bw - 22];
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const e of exs) {
-      const fx = cx + (e + lean) * sc, fy = by - 28 * sc, fk = boostK * (0.85 + Math.random() * 0.3), r = (exs.length > 2 ? 20 : 27) * sc * fk + 3;
-      const rg = ctx.createRadialGradient(fx, fy, 1, fx, fy, r);
-      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.22, 'rgba(190,235,255,.9)'); rg.addColorStop(0.5, 'rgba(80,165,255,.5)'); rg.addColorStop(1, 'rgba(40,90,255,0)');
-      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 7); ctx.fill();
-      // kurze Flammenzunge, endet ueber der Fahrbahn
-      const fl = 20 * sc * fk, fw = 5.5 * sc, fg = ctx.createLinearGradient(0, fy, 0, fy + fl);
-      fg.addColorStop(0, 'rgba(255,255,255,.95)'); fg.addColorStop(0.45, 'rgba(120,210,255,.7)'); fg.addColorStop(1, 'rgba(50,90,255,0)');
-      ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx - fw, fy); ctx.quadraticCurveTo(fx - fw, fy + fl * 0.6, fx + (Math.random() - .5) * 3, fy + fl); ctx.quadraticCurveTo(fx + fw, fy + fl * 0.6, fx + fw, fy); ctx.fill();
-    }
-    ctx.restore();
+  if (boostK > 0.02) nitroFlame(P.model, v, cx, by, dw / 320, boostK, 1);
+}
+// Nitro-Flamme genau auf den Duesen aus drawCarRear (28 px ueber der Bildunterkante), vor dem Heck. cx/by = Mitte/Unterkante des Autobilds, sc = Bildmassstab
+function nitroFlame(model, v, cx, by, sc, k, alpha) {
+  const m = CARSPEC[model], lean = v === 'L' ? -1.3 : v === 'R' ? 1.3 : 0;
+  const exs = m.ex === 1 ? [-m.bw + 24] : m.ex === 2 ? [-m.bw + 22, m.bw - 22] : [-m.bw + 22, -m.bw + 44, m.bw - 44, m.bw - 22];
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
+  for (const e of exs) {
+    const fx = cx + (e + lean) * sc, fy = by - 28 * sc, fk = k * (0.85 + Math.random() * 0.3), r = (exs.length > 2 ? 20 : 27) * sc * fk * (sc < 1 ? 1.4 : 1) + 3 * k; // Gegner etwas kraeftiger, damit man es auf Distanz sieht
+    const rg = ctx.createRadialGradient(fx, fy, 0, fx, fy, r);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.22, 'rgba(190,235,255,.9)'); rg.addColorStop(0.5, 'rgba(80,165,255,.5)'); rg.addColorStop(1, 'rgba(40,90,255,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 7); ctx.fill();
+    if (sc < 0.12) continue; // weit weg reicht der Lichtpunkt
+    // kurze Flammenzunge, endet ueber der Fahrbahn
+    const fl = 20 * sc * fk, fw = 5.5 * sc, fg = ctx.createLinearGradient(0, fy, 0, fy + fl);
+    fg.addColorStop(0, 'rgba(255,255,255,.95)'); fg.addColorStop(0.45, 'rgba(120,210,255,.7)'); fg.addColorStop(1, 'rgba(50,90,255,0)');
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx - fw, fy); ctx.quadraticCurveTo(fx - fw, fy + fl * 0.6, fx + (Math.random() - .5) * 3 * sc, fy + fl); ctx.quadraticCurveTo(fx + fw, fy + fl * 0.6, fx + fw, fy); ctx.fill();
   }
+  ctx.restore();
 }
 function drawSpeedLines(k, t) {
   if (k < 0.05) return;
@@ -1312,7 +1315,7 @@ function updateAI(a, dt) {
   if (a.inv > 0) a.inv -= dt;
   a.smoke = false;
   if (a.pen > 0) {   // Crash: Stillstand
-    a.pen -= dt; a.speed = 0; a.vx = 0; a.smoke = true; a.nitroT = 0;
+    a.pen -= dt; a.speed = 0; a.vx = 0; a.smoke = true; a.nitroT = 0; a.flK = 0;
     if (a.pen <= 0) { a.pen = 0; if (a.err) a.tx = a.err.lane; a.err = null; }
     return;
   }
@@ -1373,6 +1376,7 @@ function updateAI(a, dt) {
   }
   let vt = a.topU * rub * (a.draft ? 1.03 : 1);
   const nit = a.nitroT > 0;
+  a.flK = lerp(a.flK || 0, nit ? 1 : 0, Math.min(1, dt * 8)); // Flamme am Auspuff
   if (nit) vt *= DIFF.aiNitro;
   const skip = a.tac && a.tac.mode === 'follow' && wrapDz(a.tac.lead.z - a.z, len) > 1100 ? a.tac.lead : null;
   avoid(a, dt, R.others(a), len, skip);
@@ -1836,6 +1840,10 @@ function renderMirror() {
     const ww = (c.kind === 'traffic' ? TRAFW[c.type] : CARSW) * sc * mw / 2; if (ww < 2.5) continue;
     const img = frontOf(c), dh = ww * img.height / img.width, fogA = clamp(1 / Math.exp(f / MIR_N * f / MIR_N * th.fogD) * 1.15, 0, 1);
     if (th.night && c.kind !== 'ghost') { m.save(); m.globalCompositeOperation = 'lighter'; m.globalAlpha = 0.55 * fogA; const g = m.createRadialGradient(sx, sy + dh * 0.1, ww * 0.1, sx, sy + dh * 0.1, ww * 1.3); g.addColorStop(0, 'rgba(220,245,255,.8)'); g.addColorStop(0.4, 'rgba(160,220,255,.3)'); g.addColorStop(1, 'rgba(120,200,255,0)'); m.fillStyle = g; m.save(); m.translate(sx, sy); m.scale(1, 0.55); m.beginPath(); m.arc(0, 0, ww * 1.3, 0, 7); m.fill(); m.restore(); m.restore(); }
+    if (c.flK > 0.02 && c.kind === 'car') { // Verfolger zuendet Nitro: blauer Schein hinter dem Auto
+      m.save(); m.globalCompositeOperation = 'lighter'; m.globalAlpha = fogA * c.flK * (0.8 + Math.random() * 0.2); const gy = sy - dh * 0.4, gr = ww * 0.62 + 3, g = m.createRadialGradient(sx, gy, ww * 0.2, sx, gy, gr);
+      g.addColorStop(0, 'rgba(150,215,255,.9)'); g.addColorStop(0.5, 'rgba(60,140,255,.5)'); g.addColorStop(1, 'rgba(40,90,255,0)'); m.fillStyle = g; m.fillRect(sx - gr, gy - gr, gr * 2, gr * 2); m.restore();
+    }
     m.globalAlpha = fogA * (c.kind === 'ghost' ? 0.5 : 1); m.drawImage(img, sx - ww / 2, sy - dh, ww, dh); m.globalAlpha = 1;
     if (c.kind === 'car' && ww > 14) { const tg = tagFor(c); placeTag(m, sx, Math.max(14, sy - dh - 2), 10, tg.col, tg.label.replace('\u2713 ', ''), fogA); }
   }
