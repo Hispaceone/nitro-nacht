@@ -1782,6 +1782,7 @@ function frontOf(c) {
   const m = CARSPEC[c.model]; return frontImg('m' + c.model, m.bw, m.bh + 6, m.cabW, m.cabH, c.color, false);
 }
 const MIR = { x: 420, y: 58, w: 440, h: 120, cv: null, c: null, fr: 0, ed: [] };
+const mirK = () => touchCtl() ? 0.65 : 1; // Groesse des Rueckspiegels
 const MIR_N = 80, MIR_OFF = 320, MIR_D = 0.45, MIR_HY = 42;
 function placeTag(c2, cx, y, fs, col, label, al) {
   c2.save(); c2.globalAlpha = al; c2.font = '700 ' + fs + 'px ' + FONT_D; c2.textAlign = 'center'; c2.textBaseline = 'middle';
@@ -1867,11 +1868,11 @@ function renderMirror() {
 function drawMirror() {
   R.mfr = (R.mfr || 0) + 1;
   if (!MIR.cv || R.mfr % 2 === 0 || R.mfr === 1) renderMirror();
-  const x = MIR.x, y = MIR.y, w = MIR.w, h = MIR.h;
+  const k = mirK(), w = MIR.w * k, h = MIR.h * k, x = MIR.x + (MIR.w - w) / 2, y = MIR.y; // Handy: kleiner, gleiche Mitte
   ctx.save();
   ctx.fillStyle = 'rgba(5,9,20,.9)'; ctx.beginPath(); ctx.roundRect(x - 4, y - 4, w + 8, h + 8, 22); ctx.fill();
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.clip();
-  ctx.save(); ctx.translate(x, y); ctx.drawImage(MIR.cv, 0, 0); ctx.restore();
+  ctx.save(); ctx.translate(x, y); ctx.drawImage(MIR.cv, 0, 0, w, h); ctx.restore();
   // Glas-Spiegelung + Abdunklung
   const vg = ctx.createLinearGradient(0, y, 0, y + h); vg.addColorStop(0, 'rgba(0,10,25,.18)'); vg.addColorStop(1, 'rgba(0,10,25,0)'); ctx.fillStyle = vg; ctx.fillRect(x, y, w, h);
   const rg = ctx.createLinearGradient(x, y, x + w * 0.6, y + h); rg.addColorStop(0, 'rgba(255,255,255,.06)'); rg.addColorStop(0.5, 'rgba(255,255,255,.03)'); rg.addColorStop(0.52, 'rgba(255,255,255,0)'); ctx.fillStyle = rg; ctx.fillRect(x, y, w, h);
@@ -1950,7 +1951,7 @@ function drawLapBanner() {
 }
 function drawElimHud() {
   const P = R.P; if (P.out) return;
-  const mir = SAVE.opt.mirror !== false, bx = 420, bw = 440, by = mir ? 184 : 58, bh = 28;
+  const mir = SAVE.opt.mirror !== false, bx = 420, bw = 440, by = mir ? MIR.y + Math.round(MIR.h * mirK()) + 6 : 58, bh = 28;
   const total = R.laps * R.track.len, lead = Math.max.apply(null, R.cars.filter(c => !c.out).map(c => c.dist));
   const k = Math.min(5, R.elimK) + 1, last = P.place === R.cars.filter(c => !c.out).length && R.go;
   const warn = last && R.elimK < 5;
@@ -2043,7 +2044,7 @@ function drawHUD() {
   // Einblendungen: gleitende Glas-Banner
   R.popups.forEach((p, i) => {
     const k = p.t, inK = Math.min(1, k / 0.28), e = 1 - Math.pow(1 - inK, 3), outK = k > 1.2 ? (k - 1.2) / 0.4 : 0;
-    const w = 400, h = 46, x = W / 2 - w / 2 - (1 - e) * 120, y = (SAVE.opt.mirror !== false ? 272 : 176) + i * 58;
+    const w = 400, h = 46, x = W / 2 - w / 2 - (1 - e) * 120, y = (SAVE.opt.mirror !== false ? 272 - Math.round(MIR.h * (1 - mirK())) : 176) + i * 58;
     ctx.save(); ctx.globalAlpha = e * (1 - outK);
     chamfer(ctx, x, y, w, h, 14, 8); ctx.fillStyle = 'rgba(6,12,24,.8)'; ctx.fill();
     ctx.strokeStyle = rgba(p.col, 0.8); ctx.lineWidth = 1.5; ctx.shadowColor = p.col; ctx.shadowBlur = 10; ctx.stroke(); ctx.shadowBlur = 0;
@@ -2135,7 +2136,7 @@ function drawCurveWarn() {
   W0.a = lerp(W0.a, w ? 1 : 0, 0.25); if (w) W0.w = w;
   if (W0.a < 0.03 || !W0.w) return;
   const q = W0.w, hard = q.r > 1.25, blink = hard ? 0.82 + 0.18 * Math.sin(NOWS * 9) : 1;
-  const col = hard ? MG : '#ffd23d', x = W / 2 - 195, y = SAVE.opt.mirror !== false ? 194 : 68, ww = 390, hh = 70;
+  const col = hard ? MG : '#ffd23d', x = W / 2 - 195, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68, ww = 390, hh = 70;
   ctx.save(); ctx.globalAlpha = W0.a * blink;
   chamfer(ctx, x, y, ww, hh, 14, 9); ctx.fillStyle = hard ? 'rgba(40,6,24,.85)' : 'rgba(30,24,4,.82)'; ctx.fill();
   ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); ctx.shadowBlur = 0;
