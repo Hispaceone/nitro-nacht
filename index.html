@@ -2980,15 +2980,17 @@ function screenMap() {
   if (open) { openPre(open); return; }
   { const d = dlvIdx(); txt('ERFOLGE · ' + DLV[d].n + ': ' + achTotal(d) + '/300', W - 24, H - 22, 14, LM, 'right', { d: true, weight: '400', ls: 3, shadow: false }); }
   if (button('ZURÜCK', 24, H - 50, 180, 40, { size: 22 }) || UI.back) setState('menu');
-  { // Schwierigkeit direkt in der Levelauswahl
-    const d = dlvIdx(), x0 = 236, y0 = H - 50, bw = 118, bh = 40;
+  diffSelector(236, H - 50, 118, 40, 15); // Schwierigkeit direkt in der Levelauswahl
+}
+function diffSelector(x0, y0, bw, bh, fs) {
+  { const d = dlvIdx();
     txt('SCHWIERIGKEIT', x0, y0 - 6, 10, 'rgba(210,235,255,.65)', 'left', { d: true, ls: 3, weight: '400', shadow: false });
     for (let k = 0; k < 3; k++) {
       const x = x0 + k * (bw + 8), on = k === d, hv = hit(x, y0, bw, bh), col = [LM, CY, MG][k];
       ctx.save(); chamfer(ctx, x, y0, bw, bh, 10, 6);
       ctx.fillStyle = on ? rgba(col, 0.28) : hv ? 'rgba(255,255,255,.08)' : 'rgba(7,12,24,.74)'; ctx.fill();
       ctx.strokeStyle = on ? col : hv ? 'rgba(255,255,255,.5)' : 'rgba(61,245,255,.35)'; ctx.lineWidth = on ? 2 : 1.2; if (on) { ctx.shadowColor = col; ctx.shadowBlur = 10; } ctx.stroke(); ctx.restore();
-      txt(DLV[k].n, x + bw / 2, y0 + 26, 15, on ? '#fff' : 'rgba(210,235,255,.75)', 'center', { d: true, ls: 2, shadow: false });
+      txt(DLV[k].n, x + bw / 2, y0 + bh / 2 + fs * 0.4, fs, on ? '#fff' : 'rgba(210,235,255,.75)', 'center', { d: true, ls: 2, shadow: false });
       if (hv && UI.click) { SAVE.opt.diff = k; writeSave(); UI.click = false; AU.click(); }
     }
   }
@@ -3055,6 +3057,7 @@ function screenPre() {
   if (button('START', 660, 540, 280, 80, { size: 44 })) startRace(L);
   if (button('GARAGE', 960, 540, 270, 80, { size: 34 })) { GR.car = SAVE.sel; GR.from = 'pre'; setState('garage'); }
   if (button('ZURÜCK', 60, 540, 220, 70, { size: 30 }) || UI.back) setState('map');
+  diffSelector(300, 556, 108, 54, 16);
   achBar(L, 60, 634, 1170, 76, boss ? MG : CY);
 }
 function achBar(L, x, y, w, h, col) {
