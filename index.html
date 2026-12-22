@@ -1143,6 +1143,7 @@ function steerRateOf(sp) { return 2.2 * Math.sqrt(sp) * Math.min(1, sp * 6); }
 function mkCar(o) { return Object.assign({ kind: 'car', z: 0, dist: 0, speed: 0, x: 0, vx: 0, tx: 0, lcT: 0, lap: 1, finished: false, ft: null, braking: false, place: 0, w: CARW, len: 300, block: 1e9, lapT: [], fuel: 100, nitroT: 0, inv: 0 }, o); }
 function segAt(z) { return R.track.segs[Math.floor(mod(z, R.track.len) / SEG)]; }
 const PENALTY = 1; // Sekunden Stillstand nach Aufprall neben der Strecke
+const OFF_WARN = 1.15, OFF_MAX = 2.0; // Abstand von der Streckenmitte (1.0 = Fahrbahnrand): Warnung / Strafe mit Zuruecksetzen
 function updatePlayer(dt, inp) {
   const P = R.P, st = R.stats, tr = R.track, len = tr.len, go = R.go;
   if (P.pen > 0) {
@@ -1195,6 +1196,11 @@ function updatePlayer(dt, inp) {
   if (P.off && go) P.offT = (P.offT || 0) + dt;
   if (P.off) { const lim = topU * (0.28 + 0.32 * st.susp); if (spd > lim) spd -= V0 * (0.65 - 0.35 * st.susp) * dt; R.shake = Math.max(R.shake, Math.min(0.2, spd / V0 * 0.12)); }
   P.x = clamp(P.x, -2.6, 2.6);
+  P.far = go && !P.finished && Math.abs(P.x) > OFF_WARN;
+  if (P.far && Math.abs(P.x) > OFF_MAX) { // zu weit abgefahren: zurueck auf die Strecke + Zeitstrafe
+    P.x = P.x > 0 ? 0.6 : -0.6; P.speed = 0; P.pen = PENALTY; P.penWhy = 'off'; P.inv = PENALTY + 0.8; P.boostK = 0; P.boosting = false; P.slide = 0; P.slip = false; P.far = false; P.offN = (P.offN || 0) + 1;
+    R.shake = 0.3; AU.bump(0.8); return;
+  }
   spd = Math.max(0, spd);
   const zPrev = P.z;
   P.speed = spd; P.dist += spd * dt; P.z = mod(P.dist, len);
@@ -1209,7 +1215,7 @@ function updatePlayer(dt, inp) {
         const hw = (SPR_HIT[s.k.startsWith('bb') ? 'bb' : s.k] || 300) / ROADW;
         if (Math.abs(P.x - s.off) < (CARW / 2 + hw / 2) * HIT_S) {
           if (collArcade()) { P.speed *= 0.45; P.x = s.off > 0 ? 0.7 : -0.7; P.inv = 1.0; P.boostK = 0; R.shake = 0.35; P.crashN = (P.crashN || 0) + 1; AU.bump(0.8); R.popup('AUFPRALL', '#ff8a3d'); break; }
-          P.speed = 0; P.x = s.off > 0 ? 0.7 : -0.7; P.pen = PENALTY; P.inv = PENALTY + 0.8; P.boostK = 0; R.shake = 0.6; P.crashN = (P.crashN || 0) + 1; AU.crash(); R.popup('ZEITSTRAFE +' + PENALTY + ' S', '#ff4d6d'); break;
+          P.speed = 0; P.x = s.off > 0 ? 0.7 : -0.7; P.pen = PENALTY; P.penWhy = 'hit'; P.inv = PENALTY + 0.8; P.boostK = 0; R.shake = 0.6; P.crashN = (P.crashN || 0) + 1; AU.crash(); R.popup('ZEITSTRAFE +' + PENALTY + ' S', '#ff4d6d'); break;
         }
       }
       if (P.inv > 0) break;
@@ -1977,12 +1983,20 @@ function drawHUD() {
   const maxK = Math.ceil(st.topKmh * 1.3 / 50) * 50;
   if (touchCtl()) { ctx.save(); ctx.translate(1150, 390); ctx.scale(0.72, 0.72); drawGauge(0, 0, kmh, maxK, clamp(P.fuel / st.tank, 0, 1), P.boosting, P.gear || 1); ctx.restore(); } // unten rechts liegen die Tasten
   else drawGauge(1118, 566, kmh, maxK, clamp(P.fuel / st.tank, 0, 1), P.boosting, P.gear || 1);
+  // Warnung, bevor die Strafe fuers Abfahren kommt
+  if (P.far && !(P.pen > 0)) {
+    const w = 430, h = 62, x = W / 2 - w / 2, y = 390, k = clamp((Math.abs(P.x) - OFF_WARN) / (OFF_MAX - OFF_WARN), 0, 1), right = P.x < 0;
+    ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * Math.sin(NOWS * 16); chamfer(ctx, x, y, w, h, 14, 8); ctx.fillStyle = 'rgba(40,22,4,.82)'; ctx.fill();
+    ctx.strokeStyle = '#ffb03d'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    txt((right ? '' : '◀  ') + 'ZURÜCK AUF DIE STRECKE' + (right ? '  ▶' : ''), W / 2, y + 34, 17, '#ffd08a', 'center', { d: true, ls: 2, shadow: false });
+    ctx.fillStyle = '#ffb03d'; ctx.fillRect(x + 20, y + h - 12, (w - 40) * k, 4);
+  }
   // Zeitstrafe: Countdown in der Bildmitte
   if (P.pen > 0) {
     const w = 360, h = 84, x = W / 2 - w / 2, y = 380;
     ctx.save(); chamfer(ctx, x, y, w, h, 14, 8); ctx.fillStyle = 'rgba(30,4,14,.82)'; ctx.fill();
     ctx.strokeStyle = MG; ctx.lineWidth = 2; ctx.shadowColor = MG; ctx.shadowBlur = 14; ctx.stroke(); ctx.restore();
-    txt('ZEITSTRAFE', W / 2, y + 30, 14, MG, 'center', { d: true, ls: 5, shadow: false });
+    txt(P.penWhy === 'off' ? 'STRECKE VERLASSEN' : 'ZEITSTRAFE', W / 2, y + 30, 14, MG, 'center', { d: true, ls: 5, shadow: false });
     txt(P.pen.toFixed(1) + ' S', W / 2, y + 68, 32, '#fff', 'center', { m: true, weight: '600' });
     ctx.fillStyle = rgba(MG, 0.9); ctx.fillRect(x + 20, y + h - 8, (w - 40) * (P.pen / PENALTY), 3);
   }
