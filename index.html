@@ -2599,6 +2599,32 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refi
 document.addEventListener('fullscreenchange', refit);
 if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0)); }
 fitCanvas();
+// Bildprotokoll: merkt sich Neuladen, Groessenwechsel, Grafik-Resets und Haenger (nur lokal, Anzeige in den Optionen)
+const DIAG = { key: 'nitronacht_diag', log: [], show: false, rect: '', last: 0 };
+try { DIAG.log = JSON.parse(localStorage.getItem(DIAG.key) || '[]').slice(-40); } catch (er) { DIAG.log = []; }
+function diag(m) {
+  const race = typeof R !== 'undefined' && R && G.state === 'race' ? 'Rennen ' + R.time.toFixed(1) + ' s' : G.state;
+  DIAG.log.push(new Date().toTimeString().slice(0, 8) + '  [' + race + ']  ' + m); if (DIAG.log.length > 40) DIAG.log.shift();
+  try { localStorage.setItem(DIAG.key, JSON.stringify(DIAG.log)); } catch (er) { }
+}
+function diagFrame(ts) { // pro Bild: Haenger und verschobene Zeichenflaeche erkennen
+  if (DIAG.last && ts - DIAG.last > 400 && !document.hidden) diag('Hänger ' + Math.round(ts - DIAG.last) + ' ms');
+  DIAG.last = ts;
+  const r = cv.getBoundingClientRect(), vv = window.visualViewport;
+  const k = 'Bild ' + [r.left, r.top, r.width, r.height].map(Math.round).join('/') + '  Fenster ' + window.innerWidth + 'x' + window.innerHeight + '  Zoom ' + (vv ? vv.scale.toFixed(2) : '-') + '  Versatz ' + (vv ? Math.round(vv.offsetLeft) + '/' + Math.round(vv.offsetTop) : '-');
+  if (k !== DIAG.rect) { DIAG.rect = k; diag(k); }
+}
+cv.addEventListener('contextlost', () => diag('Grafik verloren')); cv.addEventListener('contextrestored', () => diag('Grafik wiederhergestellt'));
+document.addEventListener('visibilitychange', () => { DIAG.last = 0; diag(document.hidden ? 'Seite verdeckt' : 'Seite sichtbar'); });
+document.addEventListener('fullscreenchange', () => diag(document.fullscreenElement ? 'Vollbild an' : 'Vollbild aus'));
+window.addEventListener('blur', () => diag('Fokus weg'));
+window.addEventListener('error', (e) => diag('Fehler: ' + String(e.message).slice(0, 80)));
+function diagScreen() {
+  ctx.fillStyle = 'rgba(2,5,12,.96)'; ctx.fillRect(0, 0, W, H);
+  txt('BILDPROTOKOLL', 40, 56, 28, CY, 'left', { d: true, ls: 4 });
+  const l = DIAG.log.slice(-22); for (let i = 0; i < l.length; i++) txt(l[i], 40, 96 + i * 24, 15, '#dfe9ff', 'left', { m: true, weight: '400', shadow: false });
+  if (button('SCHLIESSEN', W - 260, 22, 220, 48, { size: 22 }) || UI.back) { DIAG.show = false; UI.back = false; }
+}
 // Vollbild-Knopf
 const FS = { hint: false };
 function fsCan() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); }
@@ -3318,6 +3344,7 @@ function screenOptions() {
     if (button('ABBRECHEN', x + 300, 340, 270, 70, { size: 30 }) || UI.back) { OPT.confirm = false; UI.focus = 0; }
     return;
   }
+  if (DIAG.show) { diagScreen(); return; }
   let oy = 98; const row = () => { const y = oy; oy += 53; return y; };
   if (button('Schwierigkeit: ' + dlv().n, x, row(), 560, 47, { size: 25 })) { SAVE.opt.diff = (dlvIdx() + 1) % 3; writeSave(); }
   if (button('Kollisionen: ' + (collArcade() ? 'ARCADE (REMPELN)' : 'HART (STOPP)'), x, row(), 560, 47, { size: 25 })) { SAVE.opt.coll = collArcade() ? 'hard' : 'arcade'; writeSave(); }
@@ -3328,6 +3355,7 @@ function screenOptions() {
   if (TOUCH && button('Auto-Gas: ' + (autoGas() ? 'AN' : 'AUS'), x, row(), 560, 47, { size: 25 })) { SAVE.opt.autoGas = !autoGas(); writeSave(); }
   if (button('SPIELSTAND ZURÜCKSETZEN', x, row(), 560, 47, { size: 22, danger: true })) { OPT.confirm = true; UI.focus = 1; }
   if (button('ZURÜCK', x, row(), 560, 47, { size: 27 }) || UI.back) setState('menu');
+  if (button('BILDPROTOKOLL', 24, H - 46, 210, 34, { size: 16 })) DIAG.show = true;
   txt(touchCtl() ? '◀ ▶ LENKEN  ·  BREMSE & NITRO RECHTS  ·  ❚❚ PAUSE  ·  GAS AUTOMATISCH ODER PER TASTE' : 'PFEILTASTEN / WASD LENKEN  ·  SHIFT / LEERTASTE NITRO  ·  ESC / P PAUSE  ·  R RÜCKSPIEGEL  ·  M TON', W / 2, TOUCH ? 662 : 600, 12, 'rgba(210,235,255,.7)', 'center', { d: true, weight: '400', ls: 2 });
 }
 
@@ -3502,7 +3530,7 @@ function render() {
 }
 let lastTs = 0, accT = 0, fcount = 0, ftime = 0;
 function loop(ts) {
-  requestAnimationFrame(loop); NOWS = performance.now() / 1000;
+  requestAnimationFrame(loop); NOWS = performance.now() / 1000; diagFrame(ts);
   if (!lastTs) lastTs = ts;
   let dt = (ts - lastTs) / 1000; lastTs = ts; if (dt > 0.1) dt = 0.1;
   if (dt > 0) { const n = Math.ceil(dt / STEP - 1e-6); const h = dt / n; for (let k = 0; k < n; k++) update(h); }
@@ -3555,7 +3583,7 @@ async function boot() {
   loadSave();
   if (AUTO.on) runAutotests();
   else if (AUTO.shot) setupShot();
-  requestAnimationFrame(loop);
+  diag('Seite geladen'); requestAnimationFrame(loop);
 }
 boot();
 </script>
