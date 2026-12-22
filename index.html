@@ -1063,23 +1063,24 @@ function drawPlayerCar(P, boostK, t) {
   const bounce = Math.sin(t * 38) * Math.min(P.speed / V0, 1.5) * 1.2 + (Math.abs(P.x) > 1 ? Math.sin(t * 90) * 5 : 0);
   const cx = W / 2, by = H - 8 + bounce;
   P._rr = { dx: cx - dw / 2, dy: by - dh, dw, dh }; P._rf = RFRAME;
+  ctx.drawImage(img, cx - dw / 2, by - dh, dw, dh);
+  // Nitro: Flamme sitzt genau auf den Duesen aus drawCarRear (28 px ueber der Bildunterkante) und liegt vor dem Heck
   if (boostK > 0.02) {
-    const m = CARSPEC[P.model], sc = dw / 320;
-    const exs = m.ex === 1 ? [-m.bw + 24] : m.ex === 2 ? [-m.bw + 22, m.bw - 22] : [-m.bw + 22, m.bw - 22];
+    const m = CARSPEC[P.model], sc = dw / 320, lean = v === 'L' ? -1.3 : v === 'R' ? 1.3 : 0;
+    const exs = m.ex === 1 ? [-m.bw + 24] : m.ex === 2 ? [-m.bw + 22, m.bw - 22] : [-m.bw + 22, -m.bw + 44, m.bw - 44, m.bw - 22];
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const e of exs) {
-      const fx = cx + e * sc, fy = by - 18 * sc, fl = (70 + Math.random() * 30) * boostK * sc;
-      const rg = ctx.createRadialGradient(fx, fy, 1, fx, fy, 46 * sc * boostK + 4);
-      rg.addColorStop(0, 'rgba(255,255,255,.9)'); rg.addColorStop(0.3, 'rgba(110,190,255,.55)'); rg.addColorStop(1, 'rgba(40,90,255,0)');
-      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(fx, fy, 46 * sc * boostK + 4, 0, 7); ctx.fill();
-      const fg = ctx.createLinearGradient(0, fy, 0, fy + fl); fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(0.35, 'rgba(120,210,255,.85)'); fg.addColorStop(1, 'rgba(50,90,255,0)');
-      ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx - 7 * sc, fy); ctx.lineTo(fx + 7 * sc, fy); ctx.lineTo(fx + (Math.random() - .5) * 3, fy + fl); ctx.fill();
-      ctx.strokeStyle = 'rgba(160,230,255,.8)'; ctx.lineWidth = 1.5;
-      for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(fx + k * 11 * sc, fy + 4); ctx.lineTo(fx + k * 15 * sc, fy + fl * (1.1 + Math.random() * 0.5)); ctx.stroke(); }
+      const fx = cx + (e + lean) * sc, fy = by - 28 * sc, fk = boostK * (0.85 + Math.random() * 0.3), r = (exs.length > 2 ? 20 : 27) * sc * fk + 3;
+      const rg = ctx.createRadialGradient(fx, fy, 1, fx, fy, r);
+      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.22, 'rgba(190,235,255,.9)'); rg.addColorStop(0.5, 'rgba(80,165,255,.5)'); rg.addColorStop(1, 'rgba(40,90,255,0)');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 7); ctx.fill();
+      // kurze Flammenzunge, endet ueber der Fahrbahn
+      const fl = 20 * sc * fk, fw = 5.5 * sc, fg = ctx.createLinearGradient(0, fy, 0, fy + fl);
+      fg.addColorStop(0, 'rgba(255,255,255,.95)'); fg.addColorStop(0.45, 'rgba(120,210,255,.7)'); fg.addColorStop(1, 'rgba(50,90,255,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx - fw, fy); ctx.quadraticCurveTo(fx - fw, fy + fl * 0.6, fx + (Math.random() - .5) * 3, fy + fl); ctx.quadraticCurveTo(fx + fw, fy + fl * 0.6, fx + fw, fy); ctx.fill();
     }
     ctx.restore();
   }
-  ctx.drawImage(img, cx - dw / 2, by - dh, dw, dh);
 }
 function drawSpeedLines(k, t) {
   if (k < 0.05) return;
