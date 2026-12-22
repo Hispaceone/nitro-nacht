@@ -126,8 +126,9 @@ function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = 
 function mk(w, h, fn) { const c = mkCanvas(w, h); fn(c.getContext('2d'), w, h); return c; }
 
 // ===== 3. SPIELSTAND =====
+const TRACK_VER = 2; // erhoeht sich, wenn sich die Strecken aendern: Bestzeiten sind dann nicht mehr vergleichbar
 function defSave() {
-  return { name: '', plate: '', money: 1500, done: {}, next: 1, owned: [1, 0, 0, 0, 0, 0], upg: CARS.map(() => [0, 0, 0, 0, 0]), tune: CARS.map(() => 0), glow: CARS.map(() => 0), col: CARS.map(() => 0), sel: 0, opt: { sound: true, music: true, mirror: true, ghost: true }, hs: {}, stats: { wins: 0, earned: 0, time: 0, races: 0 }, complete: false, ach: { 0: {}, 1: {}, 2: {} } };
+  return { name: '', plate: '', money: 1500, done: {}, next: 1, owned: [1, 0, 0, 0, 0, 0], upg: CARS.map(() => [0, 0, 0, 0, 0]), tune: CARS.map(() => 0), glow: CARS.map(() => 0), col: CARS.map(() => 0), sel: 0, opt: { sound: true, music: true, mirror: true, ghost: true }, hs: {}, stats: { wins: 0, earned: 0, time: 0, races: 0 }, complete: false, ach: { 0: {}, 1: {}, 2: {} }, trk: TRACK_VER };
 }
 let SAVE = defSave();
 function loadSave() {
@@ -135,6 +136,7 @@ function loadSave() {
     const raw = localStorage.getItem(SAVE_KEY); if (!raw) return;
     const o = JSON.parse(raw), d = defSave();
     const dopt = d.opt, dst = d.stats; SAVE = Object.assign(d, o); SAVE.opt = Object.assign(dopt, o.opt || {}); SAVE.stats = Object.assign(dst, o.stats || {});
+    if (o.trk !== TRACK_VER) { if (o.hs && Object.keys(o.hs).length) localStorage.setItem('nitronacht_hs_alt', JSON.stringify(o.hs)); SAVE.hs = {}; SAVE.trk = TRACK_VER; writeSave(); }
     if (!SAVE.hs || typeof SAVE.hs !== 'object' || Array.isArray(SAVE.hs)) SAVE.hs = {};
     for (let i = 0; i < CARS.length; i++) { if (!SAVE.upg[i]) SAVE.upg[i] = [0, 0, 0, 0, 0]; if (SAVE.col[i] == null) SAVE.col[i] = 0; if (!Array.isArray(SAVE.tune)) SAVE.tune = CARS.map(() => 0); if (SAVE.tune[i] == null) SAVE.tune[i] = 0; if (!Array.isArray(SAVE.glow)) SAVE.glow = CARS.map(() => 0); if (SAVE.glow[i] == null) SAVE.glow[i] = 0; }
     if (!SAVE.ach || typeof SAVE.ach !== 'object' || Array.isArray(SAVE.ach)) SAVE.ach = {};
@@ -150,7 +152,7 @@ function achTotal(d) { let n = 0; for (let L = 1; L <= 100; L++) n += bitCount(a
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { } }
 
 // ===== 3b. BESTZEITEN + GEIST (v6) =====
-const GHOST_KEY = 'nitronacht_ghost_';
+const GHOST_KEY = 'nitronacht_ghost2_'; // 2 = neue Strecken (kurze Zielgerade); alte Geister bleiben unter nitronacht_ghost_ liegen
 const trackName = L => { const th = themeOf(L); return th.names[L % th.names.length] + ' ' + L; };
 const hsGet = L => { const h = SAVE.hs[L] || {}; return { lap: Array.isArray(h.lap) ? h.lap : [], total: Array.isArray(h.total) ? h.total : [] }; };
 function hsInsert(list, e) { if (list.length >= 5 && e.t >= list[4].t) return -1; let i = 0; while (i < list.length && list[i].t <= e.t) i++; list.splice(i, 0, e); if (list.length > 5) list.length = 5; return i; }
@@ -299,14 +301,26 @@ function genTrack(level) {
   const vt = (boss ? bossBaseKmh(level) : aiTopKmh(level)) * KMH2U * (boss ? 1.0 : 0.97), TARGET = 90;
   const timeOf = o => simRaceTime(limitsFor(o.curves, level, boss), vt, level, laps);
   const plan = []; let guess = Math.round(TARGET / laps * vt * 0.75 / SEG), cnt = 0;
-  while (cnt < guess * 0.8) { const b = pickBlock(rng, diff); plan.push(b); const o = { curves: [], ys: [], lastY: 0 }; buildBlock(o, b); cnt += o.curves.length; }
-  for (let g = 0; g < 400; g++) {
-    if (timeOf(buildPlan(plan, 40)) > 91 && plan.length > 3) plan.pop();
-    else if (timeOf(buildPlan(plan, 1500)) < 89) plan.push(pickBlock(rng, diff));
-    else break;
+  // Kurvenfreie Bloecke (Gerade, Huegel) nie hintereinander und nie direkt an Start/Ziel, sonst wachsen sie zu einer langen Geraden zusammen
+  const isStr = b => !b || b.t === 'str' || b.t === 'hill';
+  const pick = curveOnly => { let b; do b = pickBlock(rng, diff); while (isStr(b) && (curveOnly || isStr(plan[plan.length - 1]))); return b; };
+  while (cnt < guess * 0.8) { const b = pick(); plan.push(b); const o = { curves: [], ys: [], lastY: 0 }; buildBlock(o, b); cnt += o.curves.length; }
+  // Zielzeit mit Kurven und Huegeln fuellen, die Zielgerade bleibt kurz (PAD0..PAD1 Segmente, 60 Segmente = 1 s bei 170 km/h)
+  const PAD0 = 50, PAD1 = 110, T = pad => timeOf(buildPlan(plan, pad));
+  while (plan.length > 3 && T(PAD0) > TARGET) plan.pop();
+  for (let g = 0; g < 400 && T(PAD1) < TARGET; g++) plan.push(pick());
+  // letzter Block passt selten genau: Varianten probieren, bis die Zeit mit kurzer Zielgerade stimmt
+  let best = null;
+  for (let g = 0; g < 60; g++) {
+    if (T(PAD1) < TARGET) { plan.push(pick(true)); best = null; }
+    const miss = Math.max(0, T(PAD0) - TARGET);
+    if (!isStr(plan[plan.length - 1]) && (!best || miss < best.miss)) best = { miss, b: plan[plan.length - 1] };
+    if (best && !best.miss) break;
+    plan.pop(); plan.push(pick(true));
   }
-  let lo = 40, hi = 1500;
-  for (let i = 0; i < 14; i++) { const m = (lo + hi) >> 1; if (timeOf(buildPlan(plan, m)) < TARGET) lo = m; else hi = m; }
+  if (best) plan[plan.length - 1] = best.b;
+  let lo = PAD0, hi = PAD1;
+  for (let i = 0; i < 8; i++) { const m = (lo + hi) >> 1; if (T(m) < TARGET) lo = m; else hi = m; }
   const o = buildPlan(plan, hi), N = o.curves.length;
   const segs = [];
   for (let i = 0; i < N; i++) {
@@ -3434,7 +3448,7 @@ function xfPack(S) {
   const lv = f => { let s = ''; for (let L = 1; L <= 100; L++) s += clamp(f(L) | 0, 0, 9); return s; }, hs = {};
   const ent = l => (Array.isArray(l) ? l : []).map(e => [e.t, e.car, e.mode, e.d]);
   for (const L in S.hs) { const h = S.hs[L]; if (h && ((h.lap || []).length || (h.total || []).length)) hs[L] = [ent(h.lap), ent(h.total)]; }
-  return { v: 1, n: S.name, p: S.plate, m: S.money, x: S.next, d: lv(L => S.done[L]), o: S.owned, u: S.upg, t: S.tune, g: S.glow, c: S.col, s: S.sel, h: hs, a: [0, 1, 2].map(k => lv(L => S.ach[k] && S.ach[k][L])), st: S.stats, cp: S.complete ? 1 : 0 };
+  return { v: 1, tv: TRACK_VER, n: S.name, p: S.plate, m: S.money, x: S.next, d: lv(L => S.done[L]), o: S.owned, u: S.upg, t: S.tune, g: S.glow, c: S.col, s: S.sel, h: hs, a: [0, 1, 2].map(k => lv(L => S.ach[k] && S.ach[k][L])), st: S.stats, cp: S.complete ? 1 : 0 };
 }
 function xfUnpack(o) { // baut einen gueltigen Spielstand, unbekannte oder kaputte Werte werden ersetzt
   if (!o || typeof o !== 'object' || o.v !== 1 || !Array.isArray(o.o) || typeof o.d !== 'string') throw new Error('format');
@@ -3448,7 +3462,7 @@ function xfUnpack(o) { // baut einen gueltigen Spielstand, unbekannte oder kaput
   }
   S.sel = int(o.s, 0, CARS.length - 1, 0); if (!S.owned[S.sel]) S.sel = 0;
   const ent = l => (Array.isArray(l) ? l : []).slice(0, 5).filter(e => Array.isArray(e) && e[0] > 0 && isFinite(e[0])).map(e => ({ t: +e[0], car: int(e[1], 0, CARS.length - 1, 0), mode: str(e[2], 2), d: str(e[3], 6) })).sort((a, b) => a.t - b.t);
-  for (let L = 1; L <= 100; L++) { const h = o.h && o.h[L]; if (Array.isArray(h)) S.hs[L] = { lap: ent(h[0]), total: ent(h[1]) }; }
+  if (o.tv === TRACK_VER) for (let L = 1; L <= 100; L++) { const h = o.h && o.h[L]; if (Array.isArray(h)) S.hs[L] = { lap: ent(h[0]), total: ent(h[1]) }; }
   for (const k in S.stats) S.stats[k] = num(o.st && o.st[k], 0, 1e12, 0);
   S.opt = SAVE.opt; return S;
 }
