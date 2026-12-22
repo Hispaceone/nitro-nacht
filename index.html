@@ -2853,6 +2853,42 @@ function cornerMarks(x, y, w, h, len, col) {
 }
 
 // ===== 18. SCREENS =====
+// Vollbild-Symbol (Startbildschirm) + iPhone-Hinweis
+function fsHintScreen() {
+  if (!FS.hint) return false;
+  if (!/iPhone|iPod|iPad/.test(navigator.userAgent)) { // PC/Android, z. B. eingebettet: Vollbild blockiert
+    ctx.fillStyle = 'rgba(2,5,12,.88)'; ctx.fillRect(0, 0, W, H);
+    txt('VOLLBILD HIER NICHT MÖGLICH', W / 2, 250, 34, CY, 'center', { glow: CY, gb: 12 });
+    txt('In dieser Ansicht blockiert der Browser das Vollbild.', W / 2, 320, 20, '#fff', 'center', { weight: '400' });
+    txt('Öffne das Spiel auf der eigenen Seite oder drücke F11 (Mac: Ctrl + Cmd + F).', W / 2, 360, 20, '#fff', 'center', { weight: '400' });
+    if (button('OK', W / 2 - 120, 440, 240, 56, { size: 28 }) || UI.back) { FS.hint = false; UI.back = false; }
+    return true;
+  }
+    ctx.fillStyle = 'rgba(2,5,12,.88)'; ctx.fillRect(0, 0, W, H);
+    txt('VOLLBILD AUF DEM IPHONE', W / 2, 200, 34, CY, 'center', { glow: CY, gb: 12 });
+    txt('Safari erlaubt Webseiten kein echtes Vollbild. So geht es trotzdem:', W / 2, 262, 20, '#dfe9ff', 'center', { weight: '400' });
+    txt('1.  Spiel in Safari öffnen (eigene Seite, nicht in der Claude-App)', W / 2, 322, 20, '#fff', 'center', { weight: '400' });
+    txt('2.  Unten auf „Teilen“ tippen (Quadrat mit Pfeil)', W / 2, 362, 20, '#fff', 'center', { weight: '400' });
+    txt('3.  „Zum Home-Bildschirm“ wählen', W / 2, 402, 20, '#fff', 'center', { weight: '400' });
+    txt('4.  Spiel über das neue Symbol starten: ohne Adress- und Tableiste', W / 2, 442, 20, '#fff', 'center', { weight: '400' });
+    if (button('OK', W / 2 - 120, 500, 240, 56, { size: 28 }) || UI.back) { FS.hint = false; UI.back = false; }
+    return true;
+}
+function fsIcon(x, y, s) {
+  if (fsIsApp()) return false;
+  const hov = hit(x - 8, y - 8, s + 16, s + 16), on = fsActive();
+  panel(x, y, s, s, { cut: 10 });
+  ctx.save(); ctx.strokeStyle = hov ? '#fff' : CY; ctx.lineWidth = 4; ctx.lineCap = 'square'; ctx.shadowColor = CY; ctx.shadowBlur = hov ? 14 : 8;
+  const m = s * 0.24, k = s * 0.2, a = x + m, b = y + m, c = x + s - m, d = y + s - m, io = on ? -1 : 1;
+  for (const [px, py, sx, sy] of [[a, b, 1, 1], [c, b, -1, 1], [a, d, 1, -1], [c, d, -1, -1]]) {
+    const qx = on ? px + sx * k : px, qy = on ? py + sy * k : py; // beim Beenden zeigen die Ecken nach innen
+    ctx.beginPath(); ctx.moveTo(qx, qy + sy * k * io); ctx.lineTo(qx, qy); ctx.lineTo(qx + sx * k * io, qy); ctx.stroke();
+  }
+  ctx.restore();
+  txt(on ? 'VOLLBILD AUS' : 'VOLLBILD', x + s / 2, y + s + 20, 11, 'rgba(210,235,255,.8)', 'center', { d: true, ls: 2 });
+  if (hov && UI.click) { UI.click = false; if (fsCan() && !(TOUCH && /iPhone|iPod/.test(navigator.userAgent))) fsToggle(); else FS.hint = true; return true; }
+  return false;
+}
 function screenTitle() {
   drawDemo(getTrack(DEMO_L), 0.38); lightStreaks(0.45); drawVignette();
   const bg = ctx.createLinearGradient(0, 80, 0, 460); bg.addColorStop(0, 'rgba(2,5,12,0)'); bg.addColorStop(0.4, 'rgba(2,5,12,.55)'); bg.addColorStop(1, 'rgba(2,5,12,0)'); ctx.fillStyle = bg; ctx.fillRect(0, 80, W, 380);
@@ -2863,22 +2899,13 @@ function screenTitle() {
   txt('STREET RACING 2080', W / 2, 296, 22, CY, 'center', { d: true, weight: '400', ls: 14, glow: CY, gb: 10 });
   if (Math.floor(G.t * 1.6) % 2 === 0) { panel(W / 2 - 230, 392, 460, 52, { cut: 14 }); txt(touchCtl() ? 'TIPPEN ZUM STARTEN' : 'ENTER DRÜCKEN ODER KLICKEN', W / 2, 426, 17, '#fff', 'center', { d: true, ls: 3, shadow: false }); }
   txt(touchCtl() ? '◀ ▶ LENKEN  ·  BREMSE & NITRO RECHTS  ·  ❚❚ PAUSE' : 'PFEILTASTEN / WASD LENKEN  ·  SHIFT / LEERTASTE NITRO  ·  ESC PAUSE  ·  R RÜCKSPIEGEL  ·  M TON', W / 2, 40, 12, 'rgba(210,235,255,.7)', 'center', { d: true, weight: '400', ls: 2 });
+  if (fsHintScreen()) return;
+  if (fsIcon(W - 104, 22, 66)) { AU.click(); return; }
   if (UI.enter || UI.click) { setState('menu'); AU.click(); UI.enter = false; UI.click = false; }
 }
 function screenMenu() {
   drawDemo(getTrack(DEMO_L), 0.5);
   const g = ctx.createLinearGradient(0, 0, 640, 0); g.addColorStop(0, 'rgba(2,5,12,.85)'); g.addColorStop(1, 'rgba(2,5,12,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 700, H);
-  if (FS.hint) { // iPhone: kein echtes Vollbild im Browser
-    ctx.fillStyle = 'rgba(2,5,12,.88)'; ctx.fillRect(0, 0, W, H);
-    txt('VOLLBILD AUF DEM IPHONE', W / 2, 200, 34, CY, 'center', { glow: CY, gb: 12 });
-    txt('Safari erlaubt Webseiten kein echtes Vollbild. So geht es trotzdem:', W / 2, 262, 20, '#dfe9ff', 'center', { weight: '400' });
-    txt('1.  Spiel in Safari öffnen (eigene Seite, nicht in der Claude-App)', W / 2, 322, 20, '#fff', 'center', { weight: '400' });
-    txt('2.  Unten auf „Teilen“ tippen (Quadrat mit Pfeil)', W / 2, 362, 20, '#fff', 'center', { weight: '400' });
-    txt('3.  „Zum Home-Bildschirm“ wählen', W / 2, 402, 20, '#fff', 'center', { weight: '400' });
-    txt('4.  Spiel über das neue Symbol starten: ohne Adress- und Tableiste', W / 2, 442, 20, '#fff', 'center', { weight: '400' });
-    if (button('OK', W / 2 - 120, 500, 240, 56, { size: 28 }) || UI.back) { FS.hint = false; UI.back = false; }
-    return;
-  }
   nameBar(14); moneyBar(NAME.edit ? 96 : 74);
   fancy('NITRO NACHT', 70, 150, 46, 'left', { ls: 8 });
   txt('STREET RACING 2080', 72, 184, 14, CY, 'left', { d: true, weight: '400', ls: 8 });
@@ -2891,8 +2918,7 @@ function screenMenu() {
   if (button('GARAGE', bx, 410, bw, 54, { size: 30 })) { GR.car = SAVE.sel; setState('garage'); }
   if (button('BESTZEITEN', bx, 474, bw, 54, { size: 30 })) openHS('view');
   if (button('OPTIONEN', bx, 538, bw, 54, { size: 30 })) { OPT.confirm = false; setState('options'); }
-  if (!fsIsApp() && button(fsActive() ? 'VOLLBILD BEENDEN' : '⛶  VOLLBILD', bx, 602, bw, 44, { size: 22 })) { if (fsCan() && !(TOUCH && /iPhone|iPod/.test(navigator.userAgent))) fsToggle(); else FS.hint = true; }
-  txt('100 LEVEL  ·  ALLE 10 LEVEL EIN BOSS', bx + 4, 668, 12, 'rgba(210,235,255,.65)', 'left', { d: true, weight: '400', ls: 3 });
+  txt('100 LEVEL  ·  ALLE 10 LEVEL EIN BOSS', bx + 4, 628, 12, 'rgba(210,235,255,.65)', 'left', { d: true, weight: '400', ls: 3 });
   drawMenuCar(W - 330, H - 30, 440, G.t);
   if (UI.back && !NAME.edit) setState('title');
 }
