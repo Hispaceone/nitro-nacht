@@ -29,6 +29,9 @@ canvas{width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);height:min(56.25
 #xf h3{margin:0 0 6px;font:600 13px Orbitron,sans-serif;letter-spacing:1px;color:#fff}
 #xf p{margin:6px 0}
 #xf textarea{width:100%;box-sizing:border-box;height:64px;resize:none;background:#05070d;color:#7ff8ff;border:1px solid rgba(61,245,255,.35);font:16px/1.25 "Share Tech Mono",monospace;padding:6px;word-break:break-all}
+#xf .num,#xf .pin{display:block;width:100%;box-sizing:border-box;height:60px;margin:0;text-align:center;font:32px/60px "Share Tech Mono",monospace;letter-spacing:4px;color:#fff;background:#05070d;border:1px solid rgba(61,245,255,.35);padding:0;border-radius:0}
+#xf .num{color:#ffd23d;user-select:text;-webkit-user-select:text}
+#xf details{margin-top:12px}#xf summary{cursor:pointer;color:#9fdfff;padding:10px 0}
 #xf .r{display:flex;gap:8px;margin-top:8px}
 #xf button{flex:1;min-height:44px;padding:0 12px;background:rgba(61,245,255,.14);color:#fff;border:1px solid #3df5ff;font:600 13px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer;touch-action:manipulation}
 #xf button:hover,#xf button:focus-visible{background:rgba(61,245,255,.35);outline:none}
@@ -2636,7 +2639,7 @@ function refit() { fitCanvas(); setTimeout(fitCanvas, 120); setTimeout(fitCanvas
 window.addEventListener('resize', refit); window.addEventListener('orientationchange', refit); window.addEventListener('pageshow', refit); window.addEventListener('focus', refit);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refit(); });
 document.addEventListener('fullscreenchange', refit);
-if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0)); }
+if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', () => { if (!XF.el) window.scrollTo(0, 0); }); }
 fitCanvas();
 // Bildprotokoll: merkt sich Neuladen, Groessenwechsel, Grafik-Resets und Haenger (nur lokal, Anzeige in den Optionen)
 const DIAG = { key: 'nitronacht_diag', log: [], show: false, rect: '', last: 0 };
@@ -3402,6 +3405,17 @@ function screenOptions() {
 // ===== 18b. SPIELSTAND UEBERTRAGEN (Code zum Kopieren/Einfuegen) =====
 // Aufbau: NN1Z.<daten>.<pruefsumme> (Z = komprimiert, P = unkomprimiert). Optionen bleiben geraetebezogen, Geister sind zu gross fuer den Code.
 const XF_BACKUP = 'nitronacht_save_backup';
+// Kurzcode (6 Ziffern): Supabase haelt den langen Code hoechstens 1 Stunde und gibt ihn genau einmal heraus. Der Schluessel ist der oeffentliche Browser-Schluessel, er darf nur nn_put/nn_take aufrufen.
+const XF_API = 'https://tnqefdoupyrthdnlphoj.supabase.co/rest/v1/rpc/', XF_KEY = 'sb_publishable_YAksitKvK6n1UCnJ4RDmTQ_8WOBw-np';
+const XF_ERR = { limit: 'Zu viele Versuche. Bitte warte 10 Minuten.', unknown: 'Diesen Code gibt es nicht. Er gilt 1 Stunde und nur einmal.', format: 'Der Code besteht aus 6 Ziffern.' };
+async function xfCall(fn, body) {
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000); let r;
+  try { const q = await fetch(XF_API + fn, { method: 'POST', headers: { apikey: XF_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }); if (!q.ok) throw new Error('http'); r = await q.json(); }
+  catch (e) { const er = new Error('Der Online-Speicher ist von hier nicht erreichbar. Nimm bitte unten den langen Code.'); er.offline = true; throw er; }
+  finally { clearTimeout(to); }
+  if (!r || r.err) throw new Error(XF_ERR[r && r.err] || 'Das hat nicht geklappt. Bitte versuch es noch einmal.');
+  return r;
+}
 function xfPack(S) {
   const lv = f => { let s = ''; for (let L = 1; L <= 100; L++) s += clamp(f(L) | 0, 0, 9); return s; }, hs = {};
   const ent = l => (Array.isArray(l) ? l : []).map(e => [e.t, e.car, e.mode, e.d]);
@@ -3447,10 +3461,12 @@ function xfOpen() {
   if (XF.el) return;
   const el = XF.el = document.createElement('div'); el.id = 'xf';
   el.innerHTML = '<div class="b"><div class="h"><b>SPIELSTAND ÜBERTRAGEN</b><button data-a="close">SCHLIESSEN</button></div>' +
-    '<div class="g"><section><h3>1. HIER KOPIEREN</h3><p class="cur"></p><textarea class="out" readonly aria-label="Dein Code"></textarea><div class="r"><button data-a="copy">CODE KOPIEREN</button><button data-a="share">TEILEN</button></div><p class="m1">Schick dir den Code, z. B. als Nachricht oder Notiz.</p></section>' +
-    '<section><h3>2. AUF DEM ANDEREN GERÄT EINFÜGEN</h3><p>Dort dieses Fenster öffnen und den Code einfügen.</p><textarea class="in" placeholder="Code hier einfügen" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Code einfügen"></textarea><div class="r"><button data-a="paste">EINFÜGEN</button><button data-a="load" disabled>ÜBERNEHMEN</button></div><p class="m2" aria-live="polite"></p><button data-a="undo" class="u">VORHERIGEN STAND ZURÜCKHOLEN</button></section></div></div>';
+    '<div class="g"><section><h3>1. HIER CODE ERSTELLEN</h3><p class="cur"></p><output class="num">– – –</output><div class="r"><button data-a="make">CODE ERSTELLEN</button></div><p class="m3" aria-live="polite">Der Code gilt 1 Stunde und nur einmal.</p></section>' +
+    '<section><h3>2. AUF DEM ANDEREN GERÄT EINTIPPEN</h3><p>Dort dieses Fenster öffnen und die 6 Ziffern eingeben.</p><input class="pin" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="123 456" aria-label="6 Ziffern"><div class="r"><button data-a="fetch" disabled>ABHOLEN</button><button data-a="load" disabled>ÜBERNEHMEN</button></div><p class="m2" aria-live="polite"></p><button data-a="undo" class="u">VORHERIGEN STAND ZURÜCKHOLEN</button></section></div>' +
+    '<details><summary>Langer Code zum Kopieren (geht ohne Internet)</summary><div class="g"><section><textarea class="out" readonly aria-label="Dein langer Code"></textarea><div class="r"><button data-a="copy">KOPIEREN</button><button data-a="share">TEILEN</button></div><p class="m1"></p></section>' +
+    '<section><textarea class="in" placeholder="Langen Code hier einfügen, dann oben „Übernehmen“" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Langen Code einfügen"></textarea><div class="r"><button data-a="paste">EINFÜGEN</button></div></section></div></details></div>';
   document.body.appendChild(el);
-  const q = s => el.querySelector(s), bt = a => q('[data-a="' + a + '"]'), out = q('.out'), inp = q('.in'), m1 = q('.m1'), m2 = q('.m2'); let next = null, seq = 0;
+  const q = s => el.querySelector(s), bt = a => q('[data-a="' + a + '"]'), out = q('.out'), inp = q('.in'), m1 = q('.m1'), m2 = q('.m2'), m3 = q('.m3'), pin = q('.pin'), num = q('.num'); let next = null, seq = 0;
   const say = (n, t, c) => { n.textContent = t; n.style.color = c || ''; };
   const backup = () => { try { return localStorage.getItem(XF_BACKUP); } catch (e) { return null; } };
   const refresh = () => { q('.cur').textContent = 'Dieses Gerät: ' + xfInfo(SAVE); bt('undo').style.display = backup() ? '' : 'none'; xfEncode(SAVE).then(c => { out.value = c; }); };
@@ -3461,11 +3477,26 @@ function xfOpen() {
   };
   const apply = S => { SAVE = S; writeSave(); AU.applyOpts(); GR.car = SAVE.sel; MAP.sel = Math.min(SAVE.next, 100); };
   if (!navigator.share) bt('share').style.display = 'none';
+  const digits = () => pin.value.replace(/\D/g, '').slice(0, 6);
+  const take = async () => {
+    if (digits().length !== 6 || bt('fetch').disabled) return; bt('fetch').disabled = true; say(m2, 'Hole den Stand …');
+    try { const r = await xfCall('nn_take', { p_code: digits() }); inp.value = r.data; pin.value = ''; pin.blur(); await check(); }
+    catch (e) { say(m2, e.message, '#ff8ab8'); if (e.offline) q('details').open = true; bt('fetch').disabled = digits().length !== 6; }
+  };
+  pin.addEventListener('input', () => { const d = digits(); pin.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; bt('fetch').disabled = d.length !== 6; });
+  pin.addEventListener('keydown', e => { if (e.key === 'Enter') take(); });
   inp.addEventListener('input', check); out.addEventListener('focus', () => out.select());
   el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); xfClose(); } });
   el.addEventListener('click', async e => {
     const a = e.target.dataset && e.target.dataset.a; if (!a) return;
     if (a === 'close') xfClose();
+    else if (a === 'fetch') take();
+    else if (a === 'make') {
+      bt('make').disabled = true; say(m3, 'Erstelle den Code …');
+      try { const r = await xfCall('nn_put', { p_data: await xfEncode(SAVE) }); num.textContent = '#' + r.code.slice(0, 3) + ' ' + r.code.slice(3); say(m3, 'Gilt 1 Stunde und nur einmal. Tipp ihn jetzt auf dem anderen Gerät ein.', '#b6ff3d'); }
+      catch (e2) { say(m3, e2.message, '#ff8ab8'); if (e2.offline) q('details').open = true; }
+      bt('make').disabled = false;
+    }
     else if (a === 'copy') {
       let ok = false; try { await navigator.clipboard.writeText(out.value); ok = true; } catch (er) { out.focus(); out.select(); out.setSelectionRange(0, out.value.length); try { ok = document.execCommand('copy'); } catch (e2) { } }
       say(m1, ok ? 'Kopiert. Schick dir den Code jetzt auf das andere Gerät.' : 'Automatisch kopieren geht hier nicht. Der Code ist markiert, bitte selbst kopieren (Strg + C).', ok ? '#b6ff3d' : '#ffd23d');
@@ -3473,13 +3504,13 @@ function xfOpen() {
     else if (a === 'paste') { try { inp.value = await navigator.clipboard.readText(); check(); } catch (er) { inp.focus(); say(m2, 'Bitte selbst ins Feld einfügen (Strg + V oder lange tippen).', '#ffd23d'); } }
     else if (a === 'load' && next) {
       try { localStorage.setItem(XF_BACKUP, JSON.stringify(SAVE)); } catch (er) { }
-      apply(next); next = null; inp.value = ''; bt('load').disabled = true; refresh(); say(m2, 'Übernommen: ' + xfInfo(SAVE), '#b6ff3d');
+      apply(next); next = null; inp.value = ''; bt('load').disabled = true; num.textContent = '– – –'; refresh(); say(m2, 'Übernommen: ' + xfInfo(SAVE), '#b6ff3d');
     } else if (a === 'undo') {
       const b = backup(); if (!b) return; const now = JSON.stringify(SAVE);
       try { localStorage.setItem(SAVE_KEY, b); loadSave(); localStorage.setItem(XF_BACKUP, now); apply(SAVE); refresh(); say(m2, 'Zurückgeholt: ' + xfInfo(SAVE), '#b6ff3d'); } catch (er) { say(m2, 'Zurückholen hat nicht geklappt.', '#ff8ab8'); }
     }
   });
-  refresh(); bt('copy').focus();
+  refresh(); bt('make').focus();
 }
 
 // ===== 19. GARAGE =====
