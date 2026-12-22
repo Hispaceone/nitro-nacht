@@ -21,6 +21,19 @@ html,body{margin:0;height:100%;height:100dvh;background:#05070d;overflow:hidden;
 body{position:fixed;left:0;top:0;right:0;bottom:0}
 body{display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif}
 canvas{width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);height:min(56.25vw,100vh);height:min(56.25vw,100dvh);background:#05070d;display:block;cursor:default;outline:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#xf{position:fixed;inset:0;z-index:10;overflow:auto;background:rgba(2,5,12,.94);color:#dfe9ff;font:15px/1.4 "Exo 2",system-ui,sans-serif;display:flex;-webkit-text-size-adjust:100%}
+#xf .b{margin:auto;width:min(900px,100%);box-sizing:border-box;padding:14px max(16px,env(safe-area-inset-right)) 14px max(16px,env(safe-area-inset-left))}
+#xf .h{display:flex;justify-content:space-between;align-items:center;gap:12px;font:600 18px Orbitron,sans-serif;letter-spacing:2px;color:#3df5ff}
+#xf .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-top:10px}
+#xf section{border:1px solid rgba(61,245,255,.5);background:rgba(7,12,24,.8);padding:12px;min-width:0}
+#xf h3{margin:0 0 6px;font:600 13px Orbitron,sans-serif;letter-spacing:1px;color:#fff}
+#xf p{margin:6px 0}
+#xf textarea{width:100%;box-sizing:border-box;height:64px;resize:none;background:#05070d;color:#7ff8ff;border:1px solid rgba(61,245,255,.35);font:16px/1.25 "Share Tech Mono",monospace;padding:6px;word-break:break-all}
+#xf .r{display:flex;gap:8px;margin-top:8px}
+#xf button{flex:1;min-height:44px;padding:0 12px;background:rgba(61,245,255,.14);color:#fff;border:1px solid #3df5ff;font:600 13px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer;touch-action:manipulation}
+#xf button:hover,#xf button:focus-visible{background:rgba(61,245,255,.35);outline:none}
+#xf button:disabled{opacity:.35;cursor:default}
+#xf .h button{flex:none}#xf .u{width:100%;margin-top:4px;border-color:rgba(255,61,154,.7);background:rgba(255,61,154,.12)}
 </style>
 </head>
 <body>
@@ -2549,6 +2562,7 @@ const G = { state: 'title', t: 0, level: 1, prevState: 'menu', lastInput: TOUCH 
 let NOSAVE = false, FPS = 0;
 function setState(s) { G.state = s; UI.focus = 0; if (typeof PLATE !== 'undefined') PLATE.edit = false; if (typeof NAME !== 'undefined') NAME.edit = false; UI.prev = []; if (s !== 'race') { if (AU.ctx) { AU.stopEngine(); AU.playSong('menu'); AU.startMusic(); } } }
 window.addEventListener('keydown', (e) => {
+  if (XF.el) return; // Uebertragungsfenster offen: Tasten gehoeren dem Fenster
   if ((e.key === 'f' || e.key === 'F') && !NAME.edit && document.activeElement !== TI && G.state !== 'race' && !TOUCH && fsCan()) fsToggle();
   if (TI && e.target === TI) return; // Handy-Tastatur im Textfeld
   if (e.key !== 'Unidentified') G.lastInput = 'key';
@@ -2610,7 +2624,9 @@ let fsDesk = false; const STANDALONE = (() => { try { return window.top === wind
 function deskFullscreen() { if (fsDesk || TOUCH || !STANDALONE || document.fullscreenElement) return; fsDesk = true; try { const f = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (f) f.catch(() => { }); } catch (er) { } }
 cv.addEventListener('mouseup', deskFullscreen);
 // Layout nach Rueckkehr in den Browser / Drehen neu berechnen (iOS verschiebt sonst das Bild)
+const XF = { el: null }; // Fenster 'Spielstand uebertragen'
 function fitCanvas() {
+  if (XF.el) return; // Handy-Tastatur im Uebertragungsfenster soll das Bild nicht verkleinern
   const vv = window.visualViewport, w = vv ? vv.width : window.innerWidth, h = vv ? vv.height : window.innerHeight;
   const cw = Math.min(w, h * 16 / 9), ch = cw * 9 / 16;
   document.body.style.height = h + 'px'; cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
@@ -3376,10 +3392,94 @@ function screenOptions() {
   if (button('Rückspiegel: ' + (SAVE.opt.mirror !== false ? 'AN' : 'AUS'), x, row(), 560, 47, { size: 25 })) { SAVE.opt.mirror = SAVE.opt.mirror === false; writeSave(); }
   if (button('Kurvenwarnung: ' + (SAVE.opt.curveTips !== false ? 'AN' : 'AUS'), x, row(), 560, 47, { size: 25 })) { SAVE.opt.curveTips = SAVE.opt.curveTips === false; writeSave(); }
   if (TOUCH && button('Auto-Gas: ' + (autoGas() ? 'AN' : 'AUS'), x, row(), 560, 47, { size: 25 })) { SAVE.opt.autoGas = !autoGas(); writeSave(); }
+  if (button('SPIELSTAND ÜBERTRAGEN', x, row(), 560, 47, { size: 22 })) xfOpen();
   if (button('SPIELSTAND ZURÜCKSETZEN', x, row(), 560, 47, { size: 22, danger: true })) { OPT.confirm = true; UI.focus = 1; }
   if (button('ZURÜCK', x, row(), 560, 47, { size: 27 }) || UI.back) setState('menu');
   if (button('BILDPROTOKOLL', 24, H - 46, 210, 34, { size: 16 })) DIAG.show = true;
   txt(touchCtl() ? '◀ ▶ LENKEN  ·  BREMSE & NITRO RECHTS  ·  ❚❚ PAUSE  ·  GAS AUTOMATISCH ODER PER TASTE' : 'PFEILTASTEN / WASD LENKEN  ·  SHIFT / LEERTASTE NITRO  ·  ESC / P PAUSE  ·  R RÜCKSPIEGEL  ·  M TON', W / 2, TOUCH ? 662 : 600, 12, 'rgba(210,235,255,.7)', 'center', { d: true, weight: '400', ls: 2 });
+}
+
+// ===== 18b. SPIELSTAND UEBERTRAGEN (Code zum Kopieren/Einfuegen) =====
+// Aufbau: NN1Z.<daten>.<pruefsumme> (Z = komprimiert, P = unkomprimiert). Optionen bleiben geraetebezogen, Geister sind zu gross fuer den Code.
+const XF_BACKUP = 'nitronacht_save_backup';
+function xfPack(S) {
+  const lv = f => { let s = ''; for (let L = 1; L <= 100; L++) s += clamp(f(L) | 0, 0, 9); return s; }, hs = {};
+  const ent = l => (Array.isArray(l) ? l : []).map(e => [e.t, e.car, e.mode, e.d]);
+  for (const L in S.hs) { const h = S.hs[L]; if (h && ((h.lap || []).length || (h.total || []).length)) hs[L] = [ent(h.lap), ent(h.total)]; }
+  return { v: 1, n: S.name, p: S.plate, m: S.money, x: S.next, d: lv(L => S.done[L]), o: S.owned, u: S.upg, t: S.tune, g: S.glow, c: S.col, s: S.sel, h: hs, a: [0, 1, 2].map(k => lv(L => S.ach[k] && S.ach[k][L])), st: S.stats, cp: S.complete ? 1 : 0 };
+}
+function xfUnpack(o) { // baut einen gueltigen Spielstand, unbekannte oder kaputte Werte werden ersetzt
+  if (!o || typeof o !== 'object' || o.v !== 1 || !Array.isArray(o.o) || typeof o.d !== 'string') throw new Error('format');
+  const S = defSave(), num = (v, a, b, d) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d, int = (v, a, b, d) => Math.round(num(v, a, b, d));
+  const str = (v, n) => typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9ÄÖÜß _\-·.]/g, '').slice(0, n) : '', at = (a, i) => Array.isArray(a) ? a[i] : undefined;
+  S.name = str(o.n, 12); S.plate = str(o.p, 8); S.money = int(o.m, 0, 1e9, 0); S.next = int(o.x, 1, 101, 1); S.complete = !!o.cp;
+  for (let L = 1; L <= 100; L++) { const p = +o.d[L - 1]; if (p >= 1) S.done[L] = p; for (let k = 0; k < 3; k++) { const a = +String(at(o.a, k) || '')[L - 1]; if (a >= 1) S.ach[k][L] = a & 7; } }
+  for (let i = 0; i < CARS.length; i++) {
+    S.owned[i] = i === 0 || o.o[i] ? 1 : 0; for (let k = 0; k < 5; k++) S.upg[i][k] = int(at(at(o.u, i), k), 0, 10, 0);
+    S.tune[i] = int(at(o.t, i), -5, 5, 0); S.glow[i] = int(at(o.g, i), 0, GLOWS.length - 1, 0); S.col[i] = int(at(o.c, i), 0, PAINT.length - 1, 0);
+  }
+  S.sel = int(o.s, 0, CARS.length - 1, 0); if (!S.owned[S.sel]) S.sel = 0;
+  const ent = l => (Array.isArray(l) ? l : []).slice(0, 5).filter(e => Array.isArray(e) && e[0] > 0 && isFinite(e[0])).map(e => ({ t: +e[0], car: int(e[1], 0, CARS.length - 1, 0), mode: str(e[2], 2), d: str(e[3], 6) })).sort((a, b) => a.t - b.t);
+  for (let L = 1; L <= 100; L++) { const h = o.h && o.h[L]; if (Array.isArray(h)) S.hs[L] = { lap: ent(h[0]), total: ent(h[1]) }; }
+  for (const k in S.stats) S.stats[k] = num(o.st && o.st[k], 0, 1e12, 0);
+  S.opt = SAVE.opt; return S;
+}
+const xfSum = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+const xfB64 = u => { let s = ''; for (const b of u) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const xfUn64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function xfPipe(u, T) { return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer()); }
+async function xfEncode(S) {
+  let u = new TextEncoder().encode(JSON.stringify(xfPack(S))), k = 'P';
+  try { if (window.CompressionStream) { u = await xfPipe(u, CompressionStream); k = 'Z'; } } catch (e) { }
+  const b = xfB64(u); return 'NN1' + k + '.' + b + '.' + xfSum(b);
+}
+async function xfDecode(text) {
+  const m = /NN1([ZP])\.([\w-]+)\.([0-9a-z]+)/.exec(String(text).replace(/\s+/g, ''));
+  if (!m) throw new Error('Das ist kein vollständiger NITRO-NACHT-Code. Kopiere ihn bitte noch einmal komplett.');
+  if (xfSum(m[2]) !== m[3]) throw new Error('Der Code ist unvollständig oder verändert. Kopiere ihn bitte noch einmal komplett.');
+  if (m[1] === 'Z' && !window.DecompressionStream) throw new Error('Dieser Browser ist zu alt für den Code. Bitte aktualisiere ihn.');
+  try { let u = xfUn64(m[2]); if (m[1] === 'Z') u = await xfPipe(u, DecompressionStream); return xfUnpack(JSON.parse(new TextDecoder().decode(u))); }
+  catch (e) { throw new Error('Der Code konnte nicht gelesen werden.'); }
+}
+function xfInfo(S) { let a = 0; const n = S.owned.filter(Boolean).length; for (let k = 0; k < 3; k++) for (const L in S.ach[k]) a += bitCount(S.ach[k][L]); return 'Level ' + Math.min(100, S.next) + ' · ' + fmtMoney(S.money) + ' · ' + n + (n === 1 ? ' Auto · ' : ' Autos · ') + a + (a === 1 ? ' Erfolg' : ' Erfolge'); }
+function xfClose() { if (!XF.el) return; XF.el.remove(); XF.el = null; for (const k in KEYS) KEYS[k] = false; refit(); cv.focus(); }
+function xfOpen() {
+  if (XF.el) return;
+  const el = XF.el = document.createElement('div'); el.id = 'xf';
+  el.innerHTML = '<div class="b"><div class="h"><b>SPIELSTAND ÜBERTRAGEN</b><button data-a="close">SCHLIESSEN</button></div>' +
+    '<div class="g"><section><h3>1. HIER KOPIEREN</h3><p class="cur"></p><textarea class="out" readonly aria-label="Dein Code"></textarea><div class="r"><button data-a="copy">CODE KOPIEREN</button><button data-a="share">TEILEN</button></div><p class="m1">Schick dir den Code, z. B. als Nachricht oder Notiz.</p></section>' +
+    '<section><h3>2. AUF DEM ANDEREN GERÄT EINFÜGEN</h3><p>Dort dieses Fenster öffnen und den Code einfügen.</p><textarea class="in" placeholder="Code hier einfügen" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Code einfügen"></textarea><div class="r"><button data-a="paste">EINFÜGEN</button><button data-a="load" disabled>ÜBERNEHMEN</button></div><p class="m2" aria-live="polite"></p><button data-a="undo" class="u">VORHERIGEN STAND ZURÜCKHOLEN</button></section></div></div>';
+  document.body.appendChild(el);
+  const q = s => el.querySelector(s), bt = a => q('[data-a="' + a + '"]'), out = q('.out'), inp = q('.in'), m1 = q('.m1'), m2 = q('.m2'); let next = null, seq = 0;
+  const say = (n, t, c) => { n.textContent = t; n.style.color = c || ''; };
+  const backup = () => { try { return localStorage.getItem(XF_BACKUP); } catch (e) { return null; } };
+  const refresh = () => { q('.cur').textContent = 'Dieses Gerät: ' + xfInfo(SAVE); bt('undo').style.display = backup() ? '' : 'none'; xfEncode(SAVE).then(c => { out.value = c; }); };
+  const check = async () => {
+    const my = ++seq; next = null; bt('load').disabled = true; if (!inp.value.trim()) { say(m2, ''); return; }
+    try { const S = await xfDecode(inp.value); if (my !== seq) return; next = S; bt('load').disabled = false; say(m2, 'Im Code: ' + xfInfo(S) + '. „Übernehmen“ ersetzt den Stand auf diesem Gerät.', '#ffd23d'); }
+    catch (e) { if (my === seq) say(m2, e.message, '#ff8ab8'); }
+  };
+  const apply = S => { SAVE = S; writeSave(); AU.applyOpts(); GR.car = SAVE.sel; MAP.sel = Math.min(SAVE.next, 100); };
+  if (!navigator.share) bt('share').style.display = 'none';
+  inp.addEventListener('input', check); out.addEventListener('focus', () => out.select());
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); xfClose(); } });
+  el.addEventListener('click', async e => {
+    const a = e.target.dataset && e.target.dataset.a; if (!a) return;
+    if (a === 'close') xfClose();
+    else if (a === 'copy') {
+      let ok = false; try { await navigator.clipboard.writeText(out.value); ok = true; } catch (er) { out.focus(); out.select(); out.setSelectionRange(0, out.value.length); try { ok = document.execCommand('copy'); } catch (e2) { } }
+      say(m1, ok ? 'Kopiert. Schick dir den Code jetzt auf das andere Gerät.' : 'Automatisch kopieren geht hier nicht. Der Code ist markiert, bitte selbst kopieren (Strg + C).', ok ? '#b6ff3d' : '#ffd23d');
+    } else if (a === 'share') { try { await navigator.share({ text: out.value }); } catch (er) { if (er.name !== 'AbortError') say(m1, 'Teilen geht hier nicht. Nimm bitte „Code kopieren“.', '#ffd23d'); } }
+    else if (a === 'paste') { try { inp.value = await navigator.clipboard.readText(); check(); } catch (er) { inp.focus(); say(m2, 'Bitte selbst ins Feld einfügen (Strg + V oder lange tippen).', '#ffd23d'); } }
+    else if (a === 'load' && next) {
+      try { localStorage.setItem(XF_BACKUP, JSON.stringify(SAVE)); } catch (er) { }
+      apply(next); next = null; inp.value = ''; bt('load').disabled = true; refresh(); say(m2, 'Übernommen: ' + xfInfo(SAVE), '#b6ff3d');
+    } else if (a === 'undo') {
+      const b = backup(); if (!b) return; const now = JSON.stringify(SAVE);
+      try { localStorage.setItem(SAVE_KEY, b); loadSave(); localStorage.setItem(XF_BACKUP, now); apply(SAVE); refresh(); say(m2, 'Zurückgeholt: ' + xfInfo(SAVE), '#b6ff3d'); } catch (er) { say(m2, 'Zurückholen hat nicht geklappt.', '#ff8ab8'); }
+    }
+  });
+  refresh(); bt('copy').focus();
 }
 
 // ===== 19. GARAGE =====
