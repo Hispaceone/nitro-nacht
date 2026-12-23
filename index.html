@@ -2204,12 +2204,13 @@ function curveWarn() {
   }
   return null;
 }
-const TURN_ARROW = [[0, 40], [0, 3], [16.6, 3], [16.6, 0], [27, 6], [16.6, 12], [16.6, 9], [6, 9], [6, 40]].map(a => [a[0], a[1] * 0.95]);
+const TURN_ARROW = [[0, 38], [0, 3.4], [14.5, 3.4], [14.5, -1], [28, 7.4], [14.5, 15.8], [14.5, 11.4], [8, 11.4], [8, 38]];
 // Abbiegepfeil, Mitte cx, Oberkante ty (fuer links gespiegelt)
 function turnArrow(cx, ty, dir, k, col) {
-  ctx.fillStyle = col; ctx.beginPath();
-  TURN_ARROW.forEach((a, i) => { const ax = cx + dir * (a[0] - 13.5) * k, ay = ty + a[1] * k; i ? ctx.lineTo(ax, ay) : ctx.moveTo(ax, ay); });
-  ctx.closePath(); ctx.fill();
+  ctx.save(); ctx.beginPath();
+  TURN_ARROW.forEach((a, i) => { const ax = cx + dir * (a[0] - 14) * k, ay = ty + a[1] * k; i ? ctx.lineTo(ax, ay) : ctx.moveTo(ax, ay); });
+  ctx.closePath(); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(4,8,16,.9)'; ctx.lineWidth = 5; ctx.stroke(); // dunkler Rand hebt den Pfeil vom Hintergrund ab
+  ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.fill(); ctx.restore();
 }
 function drawCurveWarn() {
   if (SAVE.opt.curveTips === false) return;
@@ -2217,23 +2218,23 @@ function drawCurveWarn() {
   W0.a = lerp(W0.a, w ? 1 : 0, 0.25); if (w) W0.w = w;
   if (W0.a < 0.03 || !W0.w) return;
   const q = W0.w, hard = q.r > 1.25, calm = q.r <= 1, blink = hard ? 0.92 + 0.08 * Math.sin(NOWS * 7) : 1;
-  const col = hard ? MG : calm ? CY : '#ffd23d', ww = 300, hh = 50, x = W / 2 - ww / 2, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68;
+  const col = hard ? MG : calm ? CY : '#ffd23d', ww = 324, hh = 66, x = W / 2 - ww / 2, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68;
   ctx.save(); ctx.globalAlpha = W0.a * blink;
-  chamfer(ctx, x, y, ww, hh, 10, 7); ctx.fillStyle = hard ? 'rgba(24,6,18,.74)' : 'rgba(14,14,14,.68)'; ctx.fill();
+  chamfer(ctx, x, y, ww, hh, 10, 7); ctx.fillStyle = hard ? 'rgba(24,6,18,.82)' : 'rgba(10,12,16,.8)'; ctx.fill();
   ctx.globalAlpha = W0.a * blink * 0.45; ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke();
   // Farbe zeigt die Gefahr: blau = kommt gleich, gelb = zu schnell, pink = bremsen
-  ctx.globalAlpha = W0.a * blink * 0.95; turnArrow(x + 36, y + 6, q.dir, 1, col);
+  ctx.globalAlpha = W0.a; turnArrow(x + 42, y + 9, q.dir, 1.3, col);
   ctx.globalAlpha = W0.a * blink;
-  txt((q.dir > 0 ? 'RECHTS ' : 'LINKS ') + q.lvl, x + 68, y + 23, 16, '#fff', 'left', { d: true, ls: 2, shadow: false });
-  txt(hard ? 'BREMSEN!' : calm ? 'KOMMT GLEICH' : 'ZU SCHNELL', x + 68, y + 40, 11, col, 'left', { d: true, ls: 2, shadow: false });
-  txt(q.m + ' m', x + ww - 16, y + 32, 20, col, 'right', { m: true, weight: '400', shadow: false });
+  txt((q.dir > 0 ? 'RECHTS ' : 'LINKS ') + q.lvl, x + 84, y + 31, 17, '#fff', 'left', { d: true, ls: 2, shadow: false });
+  txt(hard ? 'BREMSEN!' : calm ? 'KOMMT GLEICH' : 'ZU SCHNELL', x + 84, y + 50, 12, col, 'left', { d: true, ls: 2, shadow: false });
+  txt(q.m + ' m', x + ww - 16, y + 41, 21, col, 'right', { m: true, weight: '400', shadow: false });
   if (q.next) { // Folgekurve
-    const nx = x + ww + 6, nw = 96;
-    chamfer(ctx, nx, y, nw, hh, 10, 7); ctx.fillStyle = 'rgba(8,16,24,.68)'; ctx.fill();
+    const nx = x + ww + 6, nw = 104;
+    chamfer(ctx, nx, y, nw, hh, 10, 7); ctx.fillStyle = 'rgba(8,16,24,.8)'; ctx.fill();
     ctx.globalAlpha = W0.a * 0.45; ctx.strokeStyle = CY; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = W0.a;
-    txt('DANN', nx + 12, y + 17, 9, 'rgba(210,235,255,.8)', 'left', { d: true, ls: 2, shadow: false });
-    txt(String(q.next.lvl), nx + 14, y + 40, 18, '#fff', 'left', { d: true, shadow: false });
-    turnArrow(nx + 66, y + 9, q.next.dir, 0.82, CY);
+    txt('DANN', nx + 12, y + 23, 9, 'rgba(210,235,255,.8)', 'left', { d: true, ls: 2, shadow: false });
+    txt(String(q.next.lvl), nx + 14, y + 50, 22, '#fff', 'left', { d: true, shadow: false });
+    turnArrow(nx + 73, y + 14, q.next.dir, 1.05, CY);
   }
   ctx.restore();
 }
