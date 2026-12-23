@@ -1834,7 +1834,7 @@ function frontOf(c) {
   const m = CARSPEC[c.model]; return frontImg('m' + c.model, m.bw, m.bh + 6, m.cabW, m.cabH, c.color, false);
 }
 const MIR = { x: 420, y: 58, w: 440, h: 120, cv: null, c: null, fr: 0, ed: [] };
-const mirK = () => touchCtl() ? 0.65 : 1; // Groesse des Rueckspiegels
+const mirK = () => touchCtl() ? 0.65 : 0.72; // Groesse des Rueckspiegels
 const MIR_N = 80, MIR_OFF = 320, MIR_D = 0.45, MIR_HY = 42;
 function placeTag(c2, cx, y, fs, col, label, al) {
   c2.save(); c2.globalAlpha = al; c2.font = '700 ' + fs + 'px ' + FONT_D; c2.textAlign = 'center'; c2.textBaseline = 'middle';
@@ -2187,17 +2187,18 @@ function drawCurveWarn() {
   const w = curveWarn(), W0 = R.warn || (R.warn = { a: 0 });
   W0.a = lerp(W0.a, w ? 1 : 0, 0.25); if (w) W0.w = w;
   if (W0.a < 0.03 || !W0.w) return;
-  const q = W0.w, hard = q.r > 1.25, blink = hard ? 0.82 + 0.18 * Math.sin(NOWS * 9) : 1;
-  const col = hard ? MG : '#ffd23d', x = W / 2 - 195, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68, ww = 390, hh = 70;
+  const q = W0.w, hard = q.r > 1.25, blink = hard ? 0.92 + 0.08 * Math.sin(NOWS * 7) : 1;
+  const col = hard ? MG : '#ffd23d', ww = 300, hh = 50, x = W / 2 - ww / 2, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68;
   ctx.save(); ctx.globalAlpha = W0.a * blink;
-  chamfer(ctx, x, y, ww, hh, 14, 9); ctx.fillStyle = hard ? 'rgba(40,6,24,.85)' : 'rgba(30,24,4,.82)'; ctx.fill();
-  ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); ctx.shadowBlur = 0;
-  ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = col; ctx.shadowBlur = 8;
-  for (let j = 0; j < q.lvl; j++) { const cx = x + 44 + (q.dir > 0 ? j : q.lvl - 1 - j) * 15 - (q.lvl - 1) * 7; ctx.beginPath(); ctx.moveTo(cx - q.dir * 8, y + 22); ctx.lineTo(cx + q.dir * 8, y + 35); ctx.lineTo(cx - q.dir * 8, y + 48); ctx.stroke(); }
-  ctx.shadowBlur = 0;
-  txt((q.dir > 0 ? 'RECHTS ' : 'LINKS ') + q.lvl, x + 92, y + 32, 22, '#fff', 'left', { d: true, ls: 2, glow: col, gb: 8 });
-  txt(hard ? 'BREMSEN!' : 'ZU SCHNELL', x + 92, y + 56, 14, col, 'left', { d: true, ls: 3, shadow: false });
-  txt(q.m + ' m', x + ww - 18, y + 45, 26, col, 'right', { m: true, weight: '400' });
+  chamfer(ctx, x, y, ww, hh, 10, 7); ctx.fillStyle = hard ? 'rgba(24,6,18,.74)' : 'rgba(14,14,14,.68)'; ctx.fill();
+  ctx.globalAlpha = W0.a * blink * 0.45; ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke();
+  // Pfeile: duenn und ohne Leuchten, Farbe zeigt weiter die Gefahr (gelb = zu schnell, pink = bremsen)
+  ctx.globalAlpha = W0.a * blink * 0.8; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let j = 0; j < q.lvl; j++) { const cx = x + 34 + (j - (q.lvl - 1) / 2) * 11; ctx.beginPath(); ctx.moveTo(cx - q.dir * 4, y + 17); ctx.lineTo(cx + q.dir * 4, y + 25); ctx.lineTo(cx - q.dir * 4, y + 33); ctx.stroke(); }
+  ctx.globalAlpha = W0.a * blink;
+  txt((q.dir > 0 ? 'RECHTS ' : 'LINKS ') + q.lvl, x + 68, y + 23, 16, '#fff', 'left', { d: true, ls: 2, shadow: false });
+  txt(hard ? 'BREMSEN!' : 'ZU SCHNELL', x + 68, y + 40, 11, col, 'left', { d: true, ls: 2, shadow: false });
+  txt(q.m + ' m', x + ww - 16, y + 32, 20, col, 'right', { m: true, weight: '400', shadow: false });
   ctx.restore();
 }
 function drawRace() {
