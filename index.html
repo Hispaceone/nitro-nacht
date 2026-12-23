@@ -104,7 +104,7 @@ const bossBaseKmh = L => 170 + 2.2 * L;
 const DIFF = { aiF: [0.92, 0.93, 0.94, 0.95, 0.96], aiK: +(QS.get('ak') || 1.0), bossK: +(QS.get('bk') || 0.985), aiNitro: 1.20, pNitroTop: 1.15, pNitroAcc: 1.6 };
 const raceType = L => isBossLv(L) ? 'B' : (L % 10 === 3 || L % 10 === 7) ? 'S' : L % 10 === 5 ? 'A' : L % 10 === 8 ? 'V' : 'R';
 const RT_NAME = { R: 'RUNDENRENNEN', S: 'SPRINT', A: 'AUSSCHEIDUNG', V: 'VERFOLGUNG', B: 'BOSSRENNEN' };
-const DLV = [{ n: 'LEICHT', k: 0.97, ck: 0.985, rub: 0.5, err: 1.3, pay: 0.8, traf: 0.9 }, { n: 'NORMAL', k: 1, ck: 1, rub: 1, err: 1, pay: 1, traf: 1 }, { n: 'SCHWER', k: 1.03, ck: 1.015, rub: 1.3, err: 0.5, pay: 1.25, traf: 1.1, match: 1 }]; // match: Gegner passen sich an, wenn dein Auto staerker ist als das Level (0 = nie, 1 = voll)
+const DLV = [{ n: 'LEICHT', k: 0.97, ck: 0.985, rub: 0.5, def: 0.25, err: 1.3, pay: 0.8, traf: 0.9 }, { n: 'NORMAL', k: 1, ck: 1, rub: 1, def: 0.5, err: 1, pay: 1, traf: 1 }, { n: 'SCHWER', k: 1.03, ck: 1.015, rub: 1.3, def: 0.8, err: 0.5, pay: 1.25, traf: 1.1, match: 1 }]; // match: Gegner passen sich an, wenn dein Auto staerker ist als das Level (0 = nie, 1 = voll)
 function dlvIdx() { const q = QS.get('diff'); if (q != null) return clamp(+q, 0, 2); return (typeof SAVE !== 'undefined' && SAVE && SAVE.opt && SAVE.opt.diff != null) ? SAVE.opt.diff : 1; }
 function dlv() { return DLV[dlvIdx()]; }
 const needPlace = L => (isBossLv(L) || raceType(L) === 'V') ? 1 : L >= 30 ? 2 : 3;
@@ -1309,15 +1309,14 @@ function aiTactic(a, i) {
   let lead = null, ld = 1e9;
   for (const o of R.cars) { if (o === a || o.finished) continue; const dz = wrapDz(o.z - a.z, len); if (dz > 260 && dz < 3000 && dz < ld) { ld = dz; lead = o; } }
   if (T && wrapDz(T.lead.z - a.z, len) > 260 && wrapDz(T.lead.z - a.z, len) < 3200) { lead = T.lead; ld = wrapDz(lead.z - a.z, len); }
-  const straight = minLim(i, 1, 30) > a.topU * 1.3;
+  const fast = a.speed * 1.05, straight = minLim(i, 1, 30) > fast; // rund 0,5 s ohne Bremspunkt; lange Geraden gibt es kaum noch
   if (!lead || !straight || a.speed < lead.speed * 0.93) { a.tac = null; return; }
   if (!T) {
     if (ld < 600 || a.tacCool > 0) return;
     if (a.rn() < p) a.tac = { mode: 'follow', lead, t0: R.time }; else a.tacCool = 4;
     return;
   }
-  const endSoon = minLim(i, 1, 10) < a.topU * 1.3;
-  if (ld < 700 || endSoon) {
+  if (ld < 1000 || R.time - T.t0 > 1.2) { // nah genug oder lange genug Schwung geholt: ausscheren
     const D = 700 + a.speed * 0.55; let best = null, bs = 1e9;
     for (const lane of LANEX) { if (Math.abs(lane - lead.x) < 0.4 || Math.abs(lane - a.x) > 0.75) continue; if (laneFreeFor(a, lane, D, lead)) { const sc = Math.abs(lane - a.x); if (sc < bs) { bs = sc; best = lane; } } }
     if (best !== null) { T.mode = 'pass'; T.t0 = R.time; T.fired = false; a.tx = best; a.lcT = 1.0; return; }
@@ -1340,6 +1339,18 @@ function aiNitroEval(a, i) {
   if (T && reason === 'sling') T.fired = true;
   a.nitroT = Math.min(dur, a.fuel / 26); R.st7.nit[reason]++;
 }
+// Tuer zumachen: Verfolger (Bot oder Spieler) kommt naeher -> einmal auf dessen Spur wechseln. Nie, wenn er schon zu dicht ist (sonst Auffahrunfall)
+function aiDefend(a, i) {
+  if (R.time < 6 || a.lcT > 0 || a.tac) return;
+  const len = R.track.len; let c = null, cd = 2600;
+  for (const o of R.cars) { if (o === a || o.finished || o.out || o.pen > 0) continue; const dz = wrapDz(a.z - o.z, len); if (dz > 0 && dz < cd) { cd = dz; c = o; } }
+  if (!c || cd < 800 || c.speed < a.speed || minLim(i, 1, 14) < a.speed) return;
+  let lane = LANEX[0]; for (const l of LANEX) if (Math.abs(l - c.x) < Math.abs(lane - c.x)) lane = l;
+  const d = Math.abs(lane - a.x); if (d < 0.3 || d > 0.75) return; // steht schon davor oder zu weit weg
+  const D = 700 + a.speed * 0.55; for (const o of R.all) { if (o === a) continue; const dz = wrapDz(o.z - a.z, len); if (dz > -800 && dz < D && Math.abs(o.x - lane) < 0.4) return; }
+  a.defCool = 5; if (a.rn() >= dlv().def * (R.boss ? 1 : 0.5 + 0.5 * a.skill)) return; // hoechstens ein Versuch alle 5 s
+  a.tx = lane; a.lcT = 1.4; R.st7.block++; if (c.isP) R.st7.blockP = (R.st7.blockP || 0) + 1;
+}
 // Schwer: Gegner fahren mindestens Autos deiner Klasse (Tempo, Kurven, Beschleunigung). Schwaecheres Auto -> Level-Staerke bleibt
 function aiMatch(L, st) {
   const m = dlv().match || 0, boss = isBossLv(L), up = r => 1 + m * Math.max(0, r - 1);
@@ -1359,6 +1370,11 @@ function updateAI(a, dt) {
     const gap = (a.dist - R.P.dist) / Math.max(R.P.speed, 8000);
     rub = gap < 0 ? 1 + (collArcade() ? 0.12 : 0.09) * dlv().rub * clamp(-gap / 3, 0, 1) : 1 - 0.02 * clamp(gap / 3, 0, 1);
     if (gap < 0 && collArcade()) rubC = 1 + 0.025 * dlv().rub * clamp(-gap / 4, 0, 1);
+  }
+  // Bots holen auch untereinander auf: wer hinter dem fuehrenden Bot zurueckfaellt, wird etwas schneller (nie der Fuehrende selbst)
+  if (R.go && !R.boss) {
+    let ld = a.dist; for (const o of R.cars) if (!o.isP && !o.out && !o.finished && o.dist > ld) ld = o.dist;
+    const g = clamp((ld - a.dist) / Math.max(a.speed, 8000) / 3, 0, 1); rub = Math.max(rub, 1 + 0.06 * g); rubC = Math.max(rubC, 1 + 0.02 * g);
   }
   const active = R.go && !a.finished;
   // Fahrfehler: einmal pro Kurve wuerfeln
@@ -1403,6 +1419,7 @@ function updateAI(a, dt) {
   if (a.tacCool > 0) a.tacCool -= dt; if (a.nitCool > 0) a.nitCool -= dt;
   a.tacT = (a.tacT || 0) - dt;
   if (active && !err && a.tacT <= 0) { a.tacT = 0.4; aiTactic(a, i); }
+  if (a.defCool > 0) a.defCool -= dt; else if (active && !err) aiDefend(a, i);
   if (a.nitroT > 0) { a.nitroT -= dt; a.fuel = Math.max(0, a.fuel - 26 * dt); if (a.fuel <= 0) a.nitroT = 0; }
   else {
     if (active && a.speed > V0 * 0.15) a.fuel = Math.min(100, a.fuel + 3.2 * (a.draft ? 3 : 1) * dt);
@@ -1552,7 +1569,7 @@ function startRace(level, mode) {
   if (AUTO.on && AUTO.starter) stats = carStats(0, [0, 0, 0, 0, 0]);
   if (AUTO.on && AUTO.car != null) stats = carStats(+AUTO.car, QS.get('upg') ? QS.get('upg').split(',').map(Number) : [10, 10, 10, 10, 10]);
   else if (AUTO.on) stats = { topKmh: aiTopKmh(level), acc: 1.2 * (1 + 0.012 * level), grip: aiGrip(level, false), tank: 100, npow: 1, susp: 0.5 };
-  R = { level, boss, track, th: track.th, laps: track.laps, time: 0, go: false, cd: 4.0, state: 'count', paused: false, shake: 0, popups: [], rng, cars: [], traffic: [], all: [], vis: [], stats, finT: 0, lastDraftPop: -9, lastOp: -9, bestLap: null, lapStart: 0, t: 0, results: null, lastPlace: Z ? 1 : 6, mode: Z ? 'Z' : 'K', rtype: Z ? 'Z' : track.type, outList: [], elimK: 0, elimLog: [], lapRecs: [], rec: { z: [], x: [] }, lapBanner: null, delta: null, gd: null, gcar: null, beepN: 4, parts: [], lastErrPop: -9, st7: { err: [0, 0, 0], crash: 0, nit: { exit: 0, sling: 0, def: 0, last: 0 }, bump: 0, bumpT: 0, draft: 0 } };
+  R = { level, boss, track, th: track.th, laps: track.laps, time: 0, go: false, cd: 4.0, state: 'count', paused: false, shake: 0, popups: [], rng, cars: [], traffic: [], all: [], vis: [], stats, finT: 0, lastDraftPop: -9, lastOp: -9, bestLap: null, lapStart: 0, t: 0, results: null, lastPlace: Z ? 1 : 6, mode: Z ? 'Z' : 'K', rtype: Z ? 'Z' : track.type, outList: [], elimK: 0, elimLog: [], lapRecs: [], rec: { z: [], x: [] }, lapBanner: null, delta: null, gd: null, gcar: null, beepN: 4, parts: [], lastErrPop: -9, st7: { err: [0, 0, 0], crash: 0, nit: { exit: 0, sling: 0, def: 0, last: 0 }, bump: 0, bumpT: 0, block: 0, draft: 0 } };
   R.spawnSmoke = (k) => { for (let j = 0; j < 2; j++) for (const sd of [-1, 1]) R.parts.push({ x: W / 2 + sd * (96 + Math.random() * 10), y: H - 14 + Math.random() * 6, vx: sd * (30 + Math.random() * 60), vy: -(20 + Math.random() * 40), a: 0, life: 0.5 + Math.random() * 0.5, r: 8 + Math.random() * 10, k }); if (R.parts.length > 160) R.parts.splice(0, R.parts.length - 160); };
   R.popup = (text, col) => { R.popups.push({ text, col, t: 0 }); if (R.popups.length > 3) R.popups.shift(); };
   const P = mkCar({ isP: true, name: SAVE.name || 'DU', color: PAINT[SAVE.col[ci]], model: CARS[ci].model, fuel: stats.tank, boostK: 0, s: 0, inv: 0, draft: false, x: -0.45 });
