@@ -2182,6 +2182,7 @@ function curveWarn() {
   }
   return null;
 }
+const TURN_ARROW = [[0, 40], [0, 3], [16.6, 3], [16.6, 0], [27, 6], [16.6, 12], [16.6, 9], [6, 9], [6, 40]].map(a => [a[0], a[1] * 0.95]);
 function drawCurveWarn() {
   if (SAVE.opt.curveTips === false) return;
   const w = curveWarn(), W0 = R.warn || (R.warn = { a: 0 });
@@ -2192,9 +2193,10 @@ function drawCurveWarn() {
   ctx.save(); ctx.globalAlpha = W0.a * blink;
   chamfer(ctx, x, y, ww, hh, 10, 7); ctx.fillStyle = hard ? 'rgba(24,6,18,.74)' : 'rgba(14,14,14,.68)'; ctx.fill();
   ctx.globalAlpha = W0.a * blink * 0.45; ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke();
-  // Pfeile: duenn und ohne Leuchten, Farbe zeigt weiter die Gefahr (gelb = zu schnell, pink = bremsen)
-  ctx.globalAlpha = W0.a * blink * 0.8; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (let j = 0; j < q.lvl; j++) { const cx = x + 34 + (j - (q.lvl - 1) / 2) * 11; ctx.beginPath(); ctx.moveTo(cx - q.dir * 4, y + 17); ctx.lineTo(cx + q.dir * 4, y + 25); ctx.lineTo(cx - q.dir * 4, y + 33); ctx.stroke(); }
+  // Abbiegepfeil (rechts, fuer links gespiegelt); Farbe zeigt die Gefahr: gelb = zu schnell, pink = bremsen
+  ctx.globalAlpha = W0.a * blink * 0.95; ctx.fillStyle = col; ctx.beginPath();
+  TURN_ARROW.forEach((a, k) => { const ax = x + 36 + q.dir * (a[0] - 13.5), ay = y + 6 + a[1]; k ? ctx.lineTo(ax, ay) : ctx.moveTo(ax, ay); });
+  ctx.closePath(); ctx.fill();
   ctx.globalAlpha = W0.a * blink;
   txt((q.dir > 0 ? 'RECHTS ' : 'LINKS ') + q.lvl, x + 68, y + 23, 16, '#fff', 'left', { d: true, ls: 2, shadow: false });
   txt(hard ? 'BREMSEN!' : 'ZU SCHNELL', x + 68, y + 40, 11, col, 'left', { d: true, ls: 2, shadow: false });
