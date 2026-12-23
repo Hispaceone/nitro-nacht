@@ -43,6 +43,16 @@ canvas{width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);height:min(56.25
 <canvas id="c" width="1280" height="720" tabindex="0"></canvas>
 <script>
 'use strict';
+// Grafikmodus: 'safe' zeichnet ohne Grafikkarte (stabiler, etwas mehr Prozessorlast). Wird nach einem Grafik-Absturz automatisch gewaehlt; muss vor dem ersten getContext feststehen.
+const GFX = { key: 'nitronacht_gfx', run: 'nitronacht_run', safe: false, why: '' };
+try {
+  if (localStorage.getItem(GFX.run)) { localStorage.removeItem(GFX.run); localStorage.setItem(GFX.key, 'safe'); GFX.why = 'Letztes Rennen wurde durch einen Absturz beendet'; }
+  GFX.safe = localStorage.getItem(GFX.key) === 'safe';
+} catch (er) { }
+if (GFX.safe) { const g0 = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, o) { return g0.call(this, t, t === '2d' ? Object.assign({ willReadFrequently: true }, o) : o); }; }
+function gfxSet(safe) { try { localStorage.setItem(GFX.key, safe ? 'safe' : 'gpu'); } catch (er) { } }
+// Merker "Rennen laeuft": bleibt nur stehen, wenn die Seite abstuerzt (normales Schliessen, Neuladen und Wegwechseln raeumen auf)
+function gfxMark(on) { if (GFX.on === on) return; GFX.on = on; try { if (on) localStorage.setItem(GFX.run, '1'); else localStorage.removeItem(GFX.run); } catch (er) { } }
 /* ============================================================
    NITRO NACHT - Futuristisches Arcade-Rennspiel (eine Datei, keine Assets)
    ============================================================ */
@@ -2706,8 +2716,13 @@ function diagFrame(ts) { // pro Bild: Haenger und verschobene Zeichenflaeche erk
   const k = 'Bild ' + [r.left, r.top, r.width, r.height].map(Math.round).join('/') + '  Fenster ' + window.innerWidth + 'x' + window.innerHeight + '  Zoom ' + (vv ? vv.scale.toFixed(2) : '-') + '  Versatz ' + (vv ? Math.round(vv.offsetLeft) + '/' + Math.round(vv.offsetTop) : '-');
   if (k !== DIAG.rect) { DIAG.rect = k; diag(k); }
 }
-cv.addEventListener('contextlost', () => diag('Grafik verloren')); cv.addEventListener('contextrestored', () => diag('Grafik wiederhergestellt'));
-document.addEventListener('visibilitychange', () => { DIAG.last = 0; diag(document.hidden ? 'Seite verdeckt' : 'Seite sichtbar'); });
+cv.addEventListener('contextlost', () => { diag('Grafik verloren'); gfxSet(true); if (G.state === 'race' && R && !R.paused && R.state !== 'done') togglePause(); });
+cv.addEventListener('contextrestored', () => { // vorgezeichnete Bilder sind nach einem Grafik-Reset leer: neu zeichnen lassen
+  diag('Grafik wiederhergestellt'); for (const c of [SPR_CACHE, PYL_CACHE, BG_CACHE, CAR_CACHE, TRAFFIC_CACHE, FRONT_CACHE, _arch]) for (const k in c) delete c[k];
+  _vig = null; MIR.cv = null; if (R && R.track) R.track.map = null;
+});
+window.addEventListener('pagehide', () => gfxMark(false));
+document.addEventListener('visibilitychange', () => { DIAG.last = 0; if (document.hidden) gfxMark(false); diag(document.hidden ? 'Seite verdeckt' : 'Seite sichtbar'); });
 document.addEventListener('fullscreenchange', () => diag(document.fullscreenElement ? 'Vollbild an' : 'Vollbild aus'));
 window.addEventListener('blur', () => diag('Fokus weg'));
 window.addEventListener('error', (e) => diag('Fehler: ' + String(e.message).slice(0, 80)));
@@ -3448,6 +3463,7 @@ function screenOptions() {
   if (button('SPIELSTAND ÜBERTRAGEN', x, row(), 560, 47, { size: 22 })) xfOpen();
   if (button('SPIELSTAND ZURÜCKSETZEN', x, row(), 560, 47, { size: 22, danger: true })) { OPT.confirm = true; UI.focus = 1; }
   if (button('ZURÜCK', x, row(), 560, 47, { size: 27 }) || UI.back) setState('menu');
+  if (button('GRAFIK: ' + (GFX.safe ? 'SICHER' : 'NORMAL'), W - 264, H - 46, 240, 34, { size: 16 })) { gfxSet(!GFX.safe); gfxMark(false); location.reload(); }
   if (button('BILDPROTOKOLL', 24, H - 46, 210, 34, { size: 16 })) DIAG.show = true;
   txt(touchCtl() ? '◀ ▶ LENKEN  ·  BREMSE & NITRO RECHTS  ·  ❚❚ PAUSE  ·  GAS AUTOMATISCH ODER PER TASTE' : 'PFEILTASTEN / WASD LENKEN  ·  SHIFT / LEERTASTE NITRO  ·  ESC / P PAUSE  ·  R RÜCKSPIEGEL  ·  M TON', W / 2, TOUCH ? 662 : 600, 12, 'rgba(210,235,255,.7)', 'center', { d: true, weight: '400', ls: 2 });
 }
@@ -3734,7 +3750,7 @@ function render() {
 }
 let lastTs = 0, accT = 0, fcount = 0, ftime = 0;
 function loop(ts) {
-  requestAnimationFrame(loop); NOWS = performance.now() / 1000; diagFrame(ts);
+  requestAnimationFrame(loop); NOWS = performance.now() / 1000; diagFrame(ts); gfxMark(G.state === 'race' && !document.hidden && !(R && R.paused));
   if (!lastTs) lastTs = ts;
   let dt = (ts - lastTs) / 1000; lastTs = ts; if (dt > 0.1) dt = 0.1;
   if (dt > 0) { const n = Math.ceil(dt / STEP - 1e-6); const h = dt / n; for (let k = 0; k < n; k++) update(h); }
@@ -3787,7 +3803,7 @@ async function boot() {
   loadSave();
   if (AUTO.on) runAutotests();
   else if (AUTO.shot) setupShot();
-  diag('Seite geladen'); requestAnimationFrame(loop);
+  diag('Seite geladen, Grafik ' + (GFX.safe ? 'SICHER' : 'NORMAL') + (GFX.why ? ' (' + GFX.why + ')' : '')); requestAnimationFrame(loop);
 }
 boot();
 </script>
