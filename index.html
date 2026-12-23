@@ -2168,39 +2168,73 @@ function drawMinimap() {
     ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -5.5); ctx.lineTo(-2, 0); ctx.lineTo(-5, 5.5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore(); }
   ctx.restore();
 }
+// Zusammenhaengende Kurven einer Strecke: a..b (Segmente), d = Richtung, mx = engste Stelle
+function curveRuns(tr) {
+  if (tr.runs) return tr.runs;
+  const out = []; let r = null;
+  for (let i = 0; i < tr.N; i++) {
+    const c = tr.curves[i], d = Math.abs(c) < 0.35 ? 0 : Math.sign(c);
+    if (r && d === r.d) { r.b = i; r.mx = Math.max(r.mx, Math.abs(c)); } else { r = d ? { a: i, b: i, d, mx: Math.abs(c) } : null; if (r) out.push(r); }
+  }
+  return tr.runs = out;
+}
+const curveLvl = mx => mx < 2.5 ? 1 : mx < 4 ? 2 : 3;
+const segM = k => Math.max(0, Math.round(k * SEG / KMH2U / 3.6 / 50) * 50); // Segmente -> Meter, auf 50 gerundet
+// Kurvenwarnung: naechste zu schnelle Kurve, dazu die direkt folgende Kurve (next). Kurz vor Ende einer Kurve rueckt die Folgekurve nach vorn.
 function curveWarn() {
-  const P = R.P, tr = R.track, st = R.stats, i0 = Math.floor(P.z / SEG), N = tr.N;
+  const P = R.P, tr = R.track, st = R.stats, N = tr.N, f0 = P.z / SEG, i0 = Math.floor(f0), v = P.speed;
   if (!R.go || P.finished) return null;
-  const ahead = Math.ceil(P.speed * 2.5 / SEG);
-  for (let k = 0; k <= ahead; k++) {
-    const idx = (i0 + k) % N, c = tr.curves[idx], safe = safeSpeedU(c, st.grip, 1.0);
-    if (P.speed > safe) {
-      let mx = 0; for (let j = idx; j < idx + 40 && Math.sign(tr.curves[j % N]) === Math.sign(c); j++) mx = Math.max(mx, Math.abs(tr.curves[j % N]));
-      let rmax = 0; for (let j = k; j <= ahead + 30; j++) { const cj = tr.curves[(i0 + j) % N]; if (Math.sign(cj) !== Math.sign(c)) break; rmax = Math.max(rmax, P.speed / safeSpeedU(cj, st.grip, 1.0)); }
-      return { dir: c > 0 ? 1 : -1, lvl: mx < 2.5 ? 1 : mx < 4 ? 2 : 3, m: Math.max(0, Math.round((k * SEG - (P.z % SEG)) / KMH2U / 3.6 / 50) * 50), r: Math.max(P.speed / safe, rmax) };
-    }
+  const runs = curveRuns(tr), n = runs.length, sps = Math.max(v, V0 * 0.5) / SEG, top = st.topKmh * KMH2U; // sps = Segmente pro Sekunde
+  if (!n) return null;
+  const list = [];
+  let q = runs.findIndex(r => r.b >= i0), off = 0; if (q < 0) { q = 0; off = N; }
+  for (let k = 0; k < n && list.length < 5; k++) {
+    const r = runs[q], a = r.a + off - f0, b = r.b + 1 + off - f0; if (a > sps * 5) break;
+    const safe = safeSpeedU(r.mx, st.grip, 1.0);
+    if (safe < top) list.push({ dir: r.d, lvl: curveLvl(r.mx), a, b, id: q, r: v / safe }); // nur Kurven, fuer die dein Auto bremsen oder vom Gas muss
+    if (++q >= n) { q = 0; off += N; }
+  }
+  const out = (c, nx) => ({ dir: c.dir, lvl: c.lvl, m: segM(c.a), r: c.r, id: c.id, next: nx || null });
+  for (let k = 0; k < list.length; k++) {
+    const c = list[k], nx = list[k + 1], dbl = nx && nx.a - c.b < sps * 1.6 ? nx : null;
+    if (c.a <= 0 && dbl && c.b < sps * 0.9) return out(dbl, list[k + 2] && list[k + 2].a - dbl.b < sps * 1.6 ? list[k + 2] : null);
+    if (c.a > sps * 2.5) return null;
+    if (c.r > 1) return out(c, dbl);
+    if (c.a <= 0 && dbl) return out(dbl, null);
   }
   return null;
 }
 const TURN_ARROW = [[0, 40], [0, 3], [16.6, 3], [16.6, 0], [27, 6], [16.6, 12], [16.6, 9], [6, 9], [6, 40]].map(a => [a[0], a[1] * 0.95]);
+// Abbiegepfeil, Mitte cx, Oberkante ty (fuer links gespiegelt)
+function turnArrow(cx, ty, dir, k, col) {
+  ctx.fillStyle = col; ctx.beginPath();
+  TURN_ARROW.forEach((a, i) => { const ax = cx + dir * (a[0] - 13.5) * k, ay = ty + a[1] * k; i ? ctx.lineTo(ax, ay) : ctx.moveTo(ax, ay); });
+  ctx.closePath(); ctx.fill();
+}
 function drawCurveWarn() {
   if (SAVE.opt.curveTips === false) return;
   const w = curveWarn(), W0 = R.warn || (R.warn = { a: 0 });
   W0.a = lerp(W0.a, w ? 1 : 0, 0.25); if (w) W0.w = w;
   if (W0.a < 0.03 || !W0.w) return;
-  const q = W0.w, hard = q.r > 1.25, blink = hard ? 0.92 + 0.08 * Math.sin(NOWS * 7) : 1;
-  const col = hard ? MG : '#ffd23d', ww = 300, hh = 50, x = W / 2 - ww / 2, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68;
+  const q = W0.w, hard = q.r > 1.25, calm = q.r <= 1, blink = hard ? 0.92 + 0.08 * Math.sin(NOWS * 7) : 1;
+  const col = hard ? MG : calm ? CY : '#ffd23d', ww = 300, hh = 50, x = W / 2 - ww / 2, y = SAVE.opt.mirror !== false ? 194 - Math.round(MIR.h * (1 - mirK())) : 68;
   ctx.save(); ctx.globalAlpha = W0.a * blink;
   chamfer(ctx, x, y, ww, hh, 10, 7); ctx.fillStyle = hard ? 'rgba(24,6,18,.74)' : 'rgba(14,14,14,.68)'; ctx.fill();
   ctx.globalAlpha = W0.a * blink * 0.45; ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke();
-  // Abbiegepfeil (rechts, fuer links gespiegelt); Farbe zeigt die Gefahr: gelb = zu schnell, pink = bremsen
-  ctx.globalAlpha = W0.a * blink * 0.95; ctx.fillStyle = col; ctx.beginPath();
-  TURN_ARROW.forEach((a, k) => { const ax = x + 36 + q.dir * (a[0] - 13.5), ay = y + 6 + a[1]; k ? ctx.lineTo(ax, ay) : ctx.moveTo(ax, ay); });
-  ctx.closePath(); ctx.fill();
+  // Farbe zeigt die Gefahr: blau = kommt gleich, gelb = zu schnell, pink = bremsen
+  ctx.globalAlpha = W0.a * blink * 0.95; turnArrow(x + 36, y + 6, q.dir, 1, col);
   ctx.globalAlpha = W0.a * blink;
   txt((q.dir > 0 ? 'RECHTS ' : 'LINKS ') + q.lvl, x + 68, y + 23, 16, '#fff', 'left', { d: true, ls: 2, shadow: false });
-  txt(hard ? 'BREMSEN!' : 'ZU SCHNELL', x + 68, y + 40, 11, col, 'left', { d: true, ls: 2, shadow: false });
+  txt(hard ? 'BREMSEN!' : calm ? 'KOMMT GLEICH' : 'ZU SCHNELL', x + 68, y + 40, 11, col, 'left', { d: true, ls: 2, shadow: false });
   txt(q.m + ' m', x + ww - 16, y + 32, 20, col, 'right', { m: true, weight: '400', shadow: false });
+  if (q.next) { // Folgekurve
+    const nx = x + ww + 6, nw = 96;
+    chamfer(ctx, nx, y, nw, hh, 10, 7); ctx.fillStyle = 'rgba(8,16,24,.68)'; ctx.fill();
+    ctx.globalAlpha = W0.a * 0.45; ctx.strokeStyle = CY; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = W0.a;
+    txt('DANN', nx + 12, y + 17, 9, 'rgba(210,235,255,.8)', 'left', { d: true, ls: 2, shadow: false });
+    txt(String(q.next.lvl), nx + 14, y + 40, 18, '#fff', 'left', { d: true, shadow: false });
+    turnArrow(nx + 66, y + 9, q.next.dir, 0.82, CY);
+  }
   ctx.restore();
 }
 function drawRace() {
